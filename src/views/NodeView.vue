@@ -120,9 +120,10 @@ const traffic = computed(() => node.value ? cycleUsage(node.value) : null)
 const breakdown = computed(() => node.value ? trafficBreakdown(node.value) : [])
 const upMs = computed(() => node.value && state.value?.online ? uptimeMs(node.value, snapshotUpdated.value) : null)
 const runtime = computed(() => upMs.value !== null ? runtimeProgress(upMs.value / 1000) : null)
+const probePreviewLimit = computed(() => Math.max(1, Math.floor(config.value.pingProbes || 3)))
 const liveProbes = computed(() => node.value ? probeList(node.value) : [])
 const expandLiveProbes = ref(false)
-const shownLiveProbes = computed(() => expandLiveProbes.value ? liveProbes.value : liveProbes.value.slice(0, 4))
+const shownLiveProbes = computed(() => expandLiveProbes.value ? liveProbes.value : liveProbes.value.slice(0, probePreviewLimit.value))
 
 const showSwap = computed(() => {
   const s = swap.value
@@ -229,7 +230,6 @@ const connSplit = ref(false)
 const probeView = ref<'merged' | 'split'>('merged')
 const showProbeBand = ref(true)
 const expandProbeHistory = ref(false)
-const PROBE_PREVIEW_LIMIT = 4
 
 // Linked crosshair timestamp for resources/load/probes sharing `resHours`.
 const syncTime = ref<number | null>(null)
@@ -366,7 +366,7 @@ async function loadResourcesAndLoad() {
   await Promise.all([resTask, loadTask])
 }
 
-// ---- 5. Probe history (lazy expand beyond PROBE_PREVIEW_LIMIT, per-target 404 aware) ----
+// ---- 5. Probe history (lazy expand beyond probePreviewLimit, per-target 404 aware) ----
 type ProbeResult =
   | { status: 'loading' }
   | { status: 'ok', env: HistoryEnvelope<ProbeHistoryData> }
@@ -374,7 +374,7 @@ type ProbeResult =
   | { status: 'error', message: string }
 
 const allTargets = computed(() => node.value ? probeTargets(node.value) : [])
-const activeTargets = computed(() => expandProbeHistory.value ? allTargets.value : allTargets.value.slice(0, PROBE_PREVIEW_LIMIT))
+const activeTargets = computed(() => expandProbeHistory.value ? allTargets.value : allTargets.value.slice(0, probePreviewLimit.value))
 const targetsKey = computed(() => activeTargets.value.join('\0'))
 const probeResults = shallowRef<Map<string, ProbeResult>>(new Map())
 const hiddenProbes = ref<Set<string>>(new Set())
@@ -962,7 +962,7 @@ const singleProbeTop = (e: { values: (number | null)[], max: (number | null)[] }
           <div v-if="liveProbes.length" class="live-probes">
             <div class="panel-head sub-head">
               <h3>实时探测（{{ liveProbes.length }}）</h3>
-              <button v-if="liveProbes.length > 4" class="btn sm" type="button" @click="expandLiveProbes = !expandLiveProbes">
+              <button v-if="liveProbes.length > probePreviewLimit" class="btn sm" type="button" @click="expandLiveProbes = !expandLiveProbes">
                 {{ expandLiveProbes ? '收起' : `展开全部 ${liveProbes.length}` }}
               </button>
             </div>
@@ -1375,9 +1375,9 @@ const singleProbeTop = (e: { values: (number | null)[], max: (number | null)[] }
               </article>
             </div>
 
-            <div v-if="allTargets.length > PROBE_PREVIEW_LIMIT" class="more-row">
+            <div v-if="allTargets.length > probePreviewLimit" class="more-row">
               <button class="btn sm" type="button" @click="expandProbeHistory = !expandProbeHistory">
-                {{ expandProbeHistory ? '收起多余探测目标' : `加载其余 ${allTargets.length - PROBE_PREVIEW_LIMIT} 个探测目标` }}
+                {{ expandProbeHistory ? '收起多余探测目标' : `加载其余 ${allTargets.length - probePreviewLimit} 个探测目标` }}
               </button>
             </div>
           </section>
