@@ -99,12 +99,13 @@ export function usePingSparks() {
   onMounted(() => {
     if (users++) return
     stopWatch = watch(
-      () => [
-        nodes.value?.map(n => `${n.id}:${onlineState(n, discoveryOnline.value.get(n.id)).online ? 1 : 0}`).join('\0') ?? '',
-        config.value.showPing,
-        config.value.showPingSparkline,
-        config.value.pingProbes,
-        config.value.pingNames,
+      [
+        // Compare each source value so live metric updates do not refresh history.
+        () => nodes.value?.map(n => `${n.id}:${onlineState(n, discoveryOnline.value.get(n.id)).online ? 1 : 0}`).join('\0') ?? '',
+        () => config.value.showPing,
+        () => config.value.showPingSparkline,
+        () => config.value.pingProbes,
+        () => config.value.pingNames,
       ],
       () => { void refresh() },
       { immediate: true },
