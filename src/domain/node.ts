@@ -1,0 +1,125 @@
+import type { BlingNode } from '../api/types.ts'
+
+export type StackKind = 'dual' | 'v4' | 'v6' | 'unknown' | 'off'
+
+export interface OnlineState {
+  online: boolean
+  v4: boolean | null
+  v6: boolean | null
+  stack: StackKind
+  /** Short 8-bit badge text for cards & headers. */
+  badge: string
+  /** Descriptive Chinese label for tooltips & detail view. */
+  label: string
+}
+
+export interface NodeLocation {
+  /** Text shown for the node's location. */
+  text: string
+  /** True when taken from `metadata.region`; false when inferred from IP probe. */
+  configured: boolean
+  sourceLabel: string
+}
+
+/** Display name falls back to `id` when `metadata.name` is null or blank. */
+export function displayName(node: Pick<BlingNode, 'id' | 'metadata'>): string {
+  const name = node.metadata?.name?.trim()
+  return name || node.id
+}
+
+/**
+ * Derive online state & reachable IP protocol stack.
+ * Snapshots have no standalone `online` boolean: when Bling marks a node offline
+ * it sets both `ip_probe.ipv4.online` and `ip_probe.ipv6.online` to `false`.
+ * If `GET /api/v1/nodes` discovery provides an explicit `online` flag, it breaks
+ * the tie when both protocol probes are still `null` (not yet probed).
+ */
+export function onlineState(node: BlingNode, discoveryOnline?: boolean): OnlineState {
+  const probe = node.status?.network?.ip_probe
+  const v4 = typeof probe?.ipv4?.online === 'boolean' ? probe.ipv4.online : null
+  const v6 = typeof probe?.ipv6?.online === 'boolean' ? probe.ipv6.online : null
+
+  if (v4 === true || v6 === true) {
+    if (v4 === true && v6 === true) {
+      return { online: true, v4, v6, stack: 'dual', badge: 'V4+V6', label: '在线 · IPv4 / IPv6 双栈' }
+    }
+    if (v4 === true) {
+      return { online: true, v4, v6, stack: 'v4', badge: 'IPv4', label: '在线 · 仅 IPv4 可达' }
+    }
+    return { online: true, v4, v6, stack: 'v6', badge: 'IPv6', label: '在线 · 仅 IPv6 可达' }
+  }
+
+  if (v4 === false && v6 === false) {
+    return { online: false, v4, v6, stack: 'off', badge: 'OFFLINE', label: '离线（IPv4 / IPv6 均不可达）' }
+  }
+
+  // At least one probe is null and neither is true.
+  if (discoveryOnline === true) {
+    return { online: true, v4, v6, stack: 'unknown', badge: 'ONLINE', label: '在线 · IP 协议探测未知' }
+  }
+  return { online: false, v4, v6, stack: 'off', badge: 'OFFLINE', label: '离线或尚未收到有效 IP 探测' }
+}
+
+/**
+ * Prefer operator-configured `metadata.region`. Fall back to IP-probe
+ * `reported_region` only for display, clearly marked as probe-reported so the
+ * two distinct Bling semantics are never conflated.
+ */
+export function locationOf(node: BlingNode): NodeLocation | null {
+  const configured = node.metadata?.region?.trim()
+  if (configured) {
+    return { text: configured, configured: true, sourceLabel: `配置地区：${configured}` }
+  }
+  const probe = node.status?.network?.ip_probe
+  const v4 = probe?.ipv4?.reported_region?.trim()
+  const v6 = probe?.ipv6?.reported_region?.trim()
+  const reported = v4 || v6
+  if (!reported) return null
+  const proto = v4 ? 'IPv4' : 'IPv6'
+  return { text: reported, configured: false, sourceLabel: `${proto} 探测地区（未配置节点地区）：${reported}` }
+}
+
+/** Use `client_timestamp` when pairing with `boot_time` so both share the node's clock. */
+export function uptimeMs(node: BlingNode, snapshotUpdated?: number): number | null {
+  const boot = node.host?.platform?.boot_time
+  if (boot == null || !Number.isFinite(boot)) return null
+  const ref = (Number.isFinite(node.client_timestamp) && node.client_timestamp > 0)
+    ? node.client_timestamp
+    : (snapshotUpdated && snapshotUpdated > 0 ? snapshotUpdated : Date.now())
+  const diff = ref - boot
+  return diff >= 0 ? diff : null
+}
+
+/** Returns display names shared by 2+ nodes so the UI can disambiguate with `id`. */
+export function duplicateDisplayNames(nodes: readonly BlingNode[]): Set<string> {
+  const counts = new Map<string, number>()
+  for (const n of nodes) {
+    const name = displayName(n)
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  const dups = new Set<string>()
+  for (const [name, count] of counts) {
+    if (count > 1) dups.add(name)
+  }
+  return dups
+}
+
+/** Matches search query against id, name, region, reported regions, provider, custom, os, and tags. */
+export function matchesQuery(node: BlingNode, query: string): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  const probe = node.status?.network?.ip_probe
+  const fields: (string | null | undefined)[] = [
+    node.id,
+    node.metadata?.name,
+    node.metadata?.region,
+    node.metadata?.provider,
+    node.metadata?.custom,
+    node.host?.platform?.os,
+    node.host?.platform?.virtualization,
+    probe?.ipv4?.reported_region,
+    probe?.ipv6?.reported_region,
+    ...(Array.isArray(node.metadata?.tags) ? node.metadata.tags : []),
+  ]
+  return fields.some(v => typeof v === 'string' && v.toLowerCase().includes(q))
+}

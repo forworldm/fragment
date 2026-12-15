@@ -1,0 +1,151 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { config } from '@/api/config'
+import type { BlingNode } from '@/api/types'
+import { displayName } from '@/domain/node'
+import { expiryReminders } from '@/domain/traffic'
+import { formatDateTime, formatIsoDate, formatShortDate, formatUtcExact } from '@/lib/format'
+import PixelIcon from './PixelIcon.vue'
+
+const props = defineProps<{
+  nodes: BlingNode[]
+  scopeKey: string
+  nowMs: number
+}>()
+
+const reminders = computed(() => expiryReminders(props.nodes, config.value.expiryReminderDays, props.nowMs))
+const visible = computed(() => reminders.value.upcoming.length + reminders.value.expired.length > 0)
+const showAll = ref(false)
+const showExpired = ref(false)
+
+const sections = computed(() => [
+  {
+    id: 'upcoming-expiry-nodes',
+    entries: showAll.value ? reminders.value.upcoming : reminders.value.upcoming.slice(0, 3),
+    show: true,
+    label: '即将到期或续费节点',
+  },
+  {
+    id: 'expired-nodes',
+    entries: reminders.value.expired,
+    show: showExpired.value,
+    label: '已到期的一次性计划节点',
+  },
+])
+
+watch([() => props.scopeKey, () => reminders.value.days, visible], () => {
+  showAll.value = false
+  showExpired.value = false
+})
+</script>
+
+<template>
+  <section v-if="visible" class="expiry-reminder" aria-labelledby="expiry-reminder-title">
+    <header class="expiry-heading">
+      <PixelIcon name="bell" :size="18" class="bell" />
+      <h3 id="expiry-reminder-title">到期提醒</h3>
+      <span v-if="reminders.upcoming.length" class="expiry-count">{{ reminders.upcoming.length }} 台</span>
+      <span class="expiry-scope muted">未来 {{ reminders.days }} 天内 · 按付款周期时刻排序</span>
+    </header>
+
+    <template v-for="section in sections" :key="section.id">
+      <div v-if="section.id === 'expired-nodes' && reminders.expired.length" class="expired-heading">
+        <button
+          class="expiry-toggle expired-toggle"
+          type="button"
+          :aria-expanded="showExpired"
+          aria-controls="expired-nodes"
+          @click="showExpired = !showExpired"
+        >
+          已到期 {{ reminders.expired.length }} 台 <span aria-hidden="true">{{ showExpired ? '▴' : '▾' }}</span>
+        </button>
+      </div>
+      <ul v-if="section.entries.length" v-show="section.show" :id="section.id" class="expiry-nodes" :aria-label="section.label">
+        <li v-for="entry in section.entries" :key="entry.node.id">
+          <RouterLink
+            :to="{ name: 'node', params: { id: entry.node.id } }"
+            class="expiry-node"
+            :title="`本地：${formatDateTime(entry.status.atMs, true)} · ${formatUtcExact(entry.status.atMs)} · ${entry.status.recurring ? (entry.status.autoRenew ? '自动续费' : '手动续费') : '一次性计划'}`"
+          >
+            <span class="expiry-node-heading">
+              <span class="expiry-node-name">{{ displayName(entry.node) }}</span>
+              <span aria-hidden="true">›</span>
+            </span>
+            <span class="expiry-node-footer">
+              <span class="expiry-badge" :class="{ urgent: !entry.status.expired && entry.status.days === 0, expired: entry.status.expired }">
+                {{ entry.status.reminderLabel }}
+              </span>
+              <span v-if="entry.status.recurring && entry.status.autoRenew" class="renew-tag muted">自动续费</span>
+              <span v-else-if="!entry.status.recurring" class="renew-tag muted">一次性</span>
+              <time :datetime="formatIsoDate(entry.status.atMs)" class="muted num">{{ formatShortDate(entry.status.atMs) }}</time>
+            </span>
+          </RouterLink>
+        </li>
+      </ul>
+      <div v-if="section.id === 'upcoming-expiry-nodes' && reminders.upcoming.length > 3" class="expiry-more">
+        <button class="expiry-toggle" type="button" :aria-expanded="showAll" aria-controls="upcoming-expiry-nodes" @click="showAll = !showAll">
+          {{ showAll ? '收起' : `查看全部 ${reminders.upcoming.length} 台` }} <span aria-hidden="true">{{ showAll ? '▴' : '▾' }}</span>
+        </button>
+      </div>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.expiry-reminder {
+  --expiry-ink: #72500a;
+  --expiry-border: #b79d61;
+  --expiry-fill: #f5e2a5;
+  --expiry-urgent: #a63b32;
+  --expiry-urgent-fill: #f8ded6;
+  padding: 14px 20px 16px;
+  border-top: 2px solid var(--track);
+  background: color-mix(in srgb, var(--yellow) 7%, var(--panel));
+}
+
+:root.dark .expiry-reminder {
+  --expiry-ink: #f2d58d;
+  --expiry-border: #8e7945;
+  --expiry-fill: #4b3c20;
+  --expiry-urgent: #ffb6aa;
+  --expiry-urgent-fill: #552d2a;
+}
+
+.expiry-heading,
+.expiry-node-heading,
+.expiry-node-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.expiry-heading { flex-wrap: wrap; margin-bottom: 12px; }
+.bell { color: var(--expiry-ink); flex: none; }
+h3 { margin: 0; font-size: 16px; font-weight: normal; }
+.expiry-count { border: 1px solid var(--expiry-border); padding: 0 5px; color: var(--expiry-ink); background: var(--expiry-fill); }
+.expiry-scope { margin-left: auto; }
+.expiry-nodes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.expiry-nodes li { min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.expiry-node { display: flex; flex-direction: column; gap: 6px; max-width: 300px; padding: 8px 10px; border: 2px solid var(--expiry-border); background: var(--panel); text-decoration: none; }
+.expiry-node:hover { background: color-mix(in srgb, var(--yellow) 10%, var(--panel)); box-shadow: 2px 2px 0 var(--expiry-border); }
+.expiry-node-heading,
+.expiry-node-footer { justify-content: space-between; }
+.expiry-node-heading { align-items: flex-start; }
+.expiry-node-name { min-width: 0; overflow-wrap: anywhere; }
+.expiry-node-footer { flex-wrap: wrap; gap: 6px 10px; }
+.expiry-badge { color: var(--expiry-ink); background: var(--expiry-fill); padding: 1px 5px; }
+.expiry-badge.urgent { color: var(--expiry-urgent); background: var(--expiry-urgent-fill); }
+.expiry-badge.expired { color: #fffdf7; background: #a63b32; }
+.renew-tag { font-size: 11px; }
+.expiry-more { display: flex; justify-content: flex-end; margin-top: 8px; }
+.expiry-toggle { min-height: 30px; padding: 3px 8px; border: 1px solid var(--expiry-border); background: var(--panel); color: var(--expiry-ink); cursor: pointer; }
+.expiry-toggle:hover { background: var(--expiry-fill); }
+.expired-heading { margin-top: 10px; }
+.expired-toggle { color: var(--expiry-urgent); border-color: var(--expiry-urgent); }
+.expired-heading + .expiry-nodes { margin-top: 10px; }
+
+@media (max-width: 719px) {
+  .expiry-reminder { padding: 12px; }
+  .expiry-scope { flex-basis: 100%; margin-left: 0; }
+}
+</style>
