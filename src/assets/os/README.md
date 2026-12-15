@@ -22,11 +22,12 @@ The MIT license is included in `public/licenses/komari-glassmorphism.txt`.
 | `ubuntu.svg` | `os-ubuntu.svg` |
 | `windows11.svg` | `os-windows.svg` |
 | `apple.svg` | `os-macos.svg` |
-| `alpine.webp` | `os-alpine.webp` |
 | `freebsd.svg` | `os-freebsd.svg` |
 | `openwrt.svg` | `os-openwrt.svg` |
 | `kali.svg` | `os-kail.svg` |
 | `manjaro.svg` | `os-manjaro-.svg` |
+
+The Alpine Linux icon is supplied separately as `alpine.svg`.
 
 `proxmox.svg` is from [Devicon](https://github.com/devicons/devicon), commit
 `6a37858047b0e8d9c9c0e68f4a071fc410652e89`, path
