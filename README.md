@@ -101,6 +101,8 @@ server {
 }
 ```
 
+> **避坑提示**：如果你使用了 `upstream` + `keepalive`，并且为 `/api/` 开启了 `proxy_http_version 2`，**务必为 WebSocket（`proxy_http_version 1.1`）单独定义一个 `upstream`**，不要与 HTTP/2 接口共用同一个 `upstream`。否则 Nginx 可能在同一个 keepalive 连接池里把 HTTP/1.1 的 WebSocket 握手复用进 HTTP/2 上游连接，导致首连异常断连（在 Cloudflare 后常表现为刷新后首次 WebSocket 返回 `520`）。详见 [nginx/nginx#1716](https://github.com/nginx/nginx/issues/1716)。
+
 ## 许可与致谢
 
 MIT License。视觉设计、像素世界插画与基础组件移植自 [Gongsc/Theme-Pixel](https://github.com/Gongsc/Theme-Pixel)（MIT）；Bling 前端语义参考 [forworldm/fragment](https://github.com/forworldm/fragment/tree/status2)。字体 Silkscreen 与 Fusion Pixel 遵循 SIL OFL 1.1；国旗来自 `flag-icons`（MIT）；OS 图标许可详见 `public/licenses/`。
