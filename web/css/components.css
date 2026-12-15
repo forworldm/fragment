@@ -1,0 +1,337 @@
+/* 通用小组件：指示点、胶囊、进度条、读数、按钮、分段控件。 */
+
+/* ---------- 在线指示 ---------- */
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dot.is-on {
+  background: var(--good);
+  animation: pulse 2.4s ease-out infinite;
+}
+
+.dot.is-off {
+  background: transparent;
+  border: 2px solid var(--danger);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.pill.is-on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.pill.is-off {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.chip--tag {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+}
+
+/* ---------- 进度条 ---------- */
+.meter__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter__label {
+  font-size: 0.82rem;
+  color: var(--muted);
+  min-width: 2.4em;
+}
+
+.meter__sub {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meter__value {
+  font-size: 0.95rem;
+  font-weight: 600;
+  min-width: 3ch;
+  text-align: right;
+  transition: color 0.3s;
+}
+
+.meter__track {
+  display: flex;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.meter__segment {
+  background: var(--segment);
+  transition: width 0.7s var(--ease), background-color 0.3s;
+}
+
+.meter__bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.7s var(--ease), background-color 0.3s;
+}
+
+.meter--thin .meter__row {
+  display: none;
+}
+
+.meter--thin .meter__track {
+  height: 4px;
+}
+
+.tone-warn .meter__bar {
+  background: var(--warn);
+}
+
+.tone-danger .meter__bar {
+  background: var(--danger);
+}
+
+.meter.tone-warn .meter__value {
+  color: var(--warn);
+}
+
+.meter.tone-danger .meter__value {
+  color: var(--danger);
+}
+
+/* ---------- 双向读数（↓↑ / 读写） ---------- */
+.io {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.io__line i {
+  display: inline-block;
+  margin-right: 3px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.io__line--rx i {
+  color: var(--chart-1);
+}
+
+.io__line--tx i {
+  color: var(--chart-2);
+}
+
+.cell {
+  min-width: 0;
+}
+
+.cell__label {
+  margin-bottom: 4px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.cell__foot {
+  margin-top: 5px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cell .meter {
+  margin-top: 6px;
+}
+
+/* ---------- 探测目标 ---------- */
+.probes {
+  list-style: none;
+}
+
+.probe {
+  font-variant-numeric: tabular-nums;
+}
+
+.probe__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.probe__ms small {
+  margin-left: 2px;
+  font-size: 0.72em;
+  color: var(--muted);
+}
+
+.probe__loss {
+  min-width: 3.4em;
+  text-align: right;
+  color: var(--ink-2);
+}
+
+.probe.tone-warn .probe__loss {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.probe.tone-danger .probe__loss {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.empty {
+  padding: 14px 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* ---------- 按钮 / 分段控件 / 下拉 ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.88rem;
+  transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+}
+
+.btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn--ghost {
+  border-style: dashed;
+}
+
+.btn--block {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.icon-btn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-2);
+  transition: border-color 0.2s, color 0.2s, transform 0.3s var(--ease);
+}
+
+.icon-btn--text {
+  width: auto;
+  min-width: 36px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.icon-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+}
+
+.icon-btn.is-spinning .icon {
+  animation: spin 0.6s var(--ease);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  gap: 2px;
+}
+
+.segmented button {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 5px 15px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.88rem;
+  white-space: nowrap;
+  transition: background-color 0.25s, color 0.25s;
+}
+
+.segmented button:hover {
+  color: var(--ink);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.select {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.88rem;
+}
+
+.select:hover {
+  border-color: var(--accent);
+}

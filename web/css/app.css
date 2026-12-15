@@ -1,0 +1,8 @@
+/* 样式入口：按职责拆分，顺序即层叠顺序。 */
+@import "tokens.css";
+@import "base.css";
+@import "components.css";
+@import "card.css";
+@import "detail.css";
+@import "history.css";
+@import "chart.css";

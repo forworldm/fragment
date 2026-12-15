@@ -1,0 +1,69 @@
+/* 设计令牌：色彩 / 字体 / 圆角 / 动效。亮暗主题只在这里分叉。
+   风格：纸张底色 + 鼠尾草绿 + 暖灰墨色，扁平、无投影，只用细线与色块分层。 */
+
+:root {
+  color-scheme: light;
+
+  --bg: #f4efe6;
+  --surface: #fbf8f2;
+  --surface-2: #efe9dc;
+  --line: #e3dbc9;
+  --line-strong: #cfc4ab;
+
+  --ink: #2b2925;
+  --ink-2: #5b5549;
+  --muted: #8c8474;
+
+  --accent: #4e7d6b;
+  --accent-soft: #dde9e0;
+  --on-accent: #fbf8f2;
+
+  --good: #5a9272;
+  --warn: #bf8f2f;
+  --danger: #b95644;
+  --danger-soft: #f3dfd8;
+
+  --chart-1: #4f8a78;
+  --chart-2: #6580ad;
+  --chart-3: #c48a55;
+  --chart-4: #bd5b4a;
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI",
+    "PingFang SC", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei",
+    ui-sans-serif, sans-serif;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong",
+    "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #181715;
+  --surface: #201f1c;
+  --surface-2: #2a2824;
+  --line: #34312b;
+  --line-strong: #4a463d;
+
+  --ink: #ece6d8;
+  --ink-2: #bdb5a4;
+  --muted: #8d8575;
+
+  --accent: #8fbba6;
+  --accent-soft: #26332d;
+  --on-accent: #181715;
+
+  --good: #86b79a;
+  --warn: #dcb15a;
+  --danger: #df806c;
+  --danger-soft: #3b2723;
+
+  --chart-1: #7fb9a4;
+  --chart-2: #8fa9d4;
+  --chart-3: #dba070;
+  --chart-4: #e07f6b;
+}

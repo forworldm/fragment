@@ -1,0 +1,13 @@
+{
+  "useTabs": false,
+  "overrides": [
+    {
+      "files": "*.html",
+      "options": { "tabWidth": 2 }
+    },
+    {
+      "files": ["*.js", "*.ts"],
+      "options": { "tabWidth": 4 }
+    }
+  ]
+}

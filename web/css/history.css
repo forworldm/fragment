@@ -1,0 +1,78 @@
+/* 历史面板：工具条与图表网格。 */
+
+.history {
+  margin-top: 36px;
+  animation: rise 0.55s var(--ease) 0.15s both;
+}
+
+.history__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.history__title {
+  margin-right: auto;
+  font-family: var(--font-serif);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+/* 延迟目标的包裹层不参与布局 */
+.chart-slot {
+  display: contents;
+}
+
+.charts > .chart:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.charts-more {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  margin-top: 2px;
+  animation: fade 0.4s var(--ease) both;
+}
+
+.charts-more svg {
+  width: 13px;
+  height: 13px;
+  transition: transform 0.3s var(--ease);
+}
+
+.charts-more [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 860px) {
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .history__title {
+    flex: 1 0 100%;
+  }
+
+  .history__bar .segmented {
+    flex: 1 1 auto;
+  }
+
+  .history__bar .segmented button {
+    flex: 1;
+    padding-inline: 8px;
+  }
+
+  .history__bar .select {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
