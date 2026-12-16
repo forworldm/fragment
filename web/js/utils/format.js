@@ -23,7 +23,7 @@ export function formatSize(raw, precision = -1) {
         Math.min(Math.floor(Math.log2(raw) / 10), UNITS.length - 1),
     );
     const scaled = raw / 1024 ** index;
-    if (precision < 0) precision = scaled < 100 ? 2 : 1;
+    if (precision < 0) precision = scaled < 10 ? 2 : scaled < 100 ? 1 : 0;
     return `${Number.parseFloat(scaled.toFixed(precision))} ${UNITS[index]}`;
 }
 
