@@ -61,7 +61,7 @@ src/
 ├── services/               [L2] 框架无关 I/O 与传输层（无 Vue/Store/Domain/UI 文案，显式传参+回调）
 ├── chart/                  [L2] 纯 8-bit 图表引擎（类型、刻度、Canvas 光栅化、像素条分配）
 ├── presentation/           [L2] 展示映射与视图模型构建（错误文案、标签、色板、详情/图表 VM）
-├── stores/                 [L3] Pinia 响应式状态容器（config / theme / nodes / homeFilter / pingSpark）
+├── stores/                 [L3] Pinia 响应式状态容器（config / theme / nodes / homeFilter / pingSpark / historyPreferences）
 ├── composables/            [L3] Vue 生命周期与异步编排 Hook（可取消任务、单节点、历史、Sparkline）
 ├── components/             [L4] 纯展示组件（严禁依赖 stores / services / composables）
 │   ├── pixel/              基础像素图元（Icon / Bar / Guardian / Flag / OsLogo）
@@ -85,6 +85,7 @@ src/
 | L0 | `types/api.ts` | Bling 快照、发现、6 类历史响应、`problem+json`、WS 命令、`ApiErrorInfo`、`TransportState` 纯类型 | 运行时代码、任何外部导入 |
 | L0 | `config/constants.ts` | 集中定义时间单位、传输超时/退避、并发与刷新间隔、阈值、展示上限、存储键名 | 业务逻辑、副作用 |
 | L0 | `config/history.ts` | 服务端最大跨度 `MAX_SPAN_MS`、4 组时间范围预设、`resolutionForSpan`、`makeRange` | HTTP 请求、响应式状态 |
+| L0 | `config/historyPreferences.ts` | 历史展示选项枚举常量（类型与校验器唯一来源）、逐字段校验、默认值与显式偏好合并 | Vue、DOM、存储、上层模块 |
 | L0 | `config/schema.ts` | `SiteConfig` / `LocalConfig` 定义、字段元数据、校验、`pickValidConfig`、差异计算与裁剪 | `fetch`、`localStorage`、Vue |
 | L0 | `config/transfer.ts` | `config.json` 导出序列化与导入校验解析（兼容纯对象与包装格式） | DOM 下载、FileReader、Vue |
 | L1 | `utils/format.ts` | 字节、MiB、配对、速率、百分比、负载、延迟、丢包、时长、相对时间、时区、货币、OS/CPU 名称清洗 | 领域枚举文案、图表刻度、DOM |
@@ -127,16 +128,17 @@ src/
 | L3 | `stores/theme.ts` | Pinia：亮/暗主题计算、系统偏好订阅生命周期、手动切换持久化 | 导入期副作用、直接 DOM 细节 |
 | L3 | `stores/nodes.ts` | Pinia：节点缓存、发现状态、传输状态、滚动速率历史，驱动 `createNodeStream` | WS 协议细节、UI 组件 |
 | L3 | `stores/homeFilter.ts` | Pinia：首页跨路由保留的筛选维度、选中分组、状态过滤、搜索词、视图布局 | 网络请求、DOM |
+| L3 | `stores/historyPreferences.ts` | Pinia：10 项历史选择的初始化（由 `app/bootstrap.ts` 在路由渲染前显式调用）、校验、独立本地存储与恢复默认；未覆盖范围回退至 config Store | 历史请求、图表计算、组件、composables；由视图触发初始化 |
 | L3 | `stores/pingSpark.ts` | Pinia：卡片近 1H 延迟像素条缓存、引用计数调度、503 熔断、逐源 `watch`（保留 `a1cff19` 修复） | Vue 组件挂载钩子 |
 | L3 | `composables/useAbortableTask.ts` | 通用可中止异步任务状态机（`data / loading / error / run / abort`） | 具体业务接口 |
 | L3 | `composables/useSingleNode.ts` | 详情页单节点直链拉取与 404 错误状态管理 | 模板、历史请求 |
 | L3 | `composables/useResourceHistory.ts` | 资源历史与动态 `window_ms` 负载历史并发拉取与中止 | 图表渲染 |
 | L3 | `composables/useProbeHistory.ts` | 按目标懒展开探测历史拉取（单目标 404 感知）与图例显隐/独显状态 | 图表渲染 |
-| L3 | `composables/useNodeHistory.ts` | 统一协调 5 组历史加载、范围状态、60s 刷新、`visibilitychange` 中止/恢复与切节点重置 | 模板、Canvas |
+| L3 | `composables/useNodeHistory.ts` | 接收调用方持有的范围 ref（不回传、不持有），统一协调 5 组历史加载、60s 刷新、`visibilitychange` 中止/恢复与切节点重置 | 模板、Canvas、偏好存储 |
 | L3 | `composables/usePingSparks.ts` | 将 `usePingSparkStore` 的 `acquire/release` 绑定到组件生命周期 | 请求实现细节 |
 | L4 | `components/*` | 纯展示与局部交互（props 输入、emits 输出）；`PixelChart` 通过 `observeRootClass` 感知暗色切换 | `stores/`、`services/`、`composables/`、`views/`、`app/` |
 | L5 | `views/HomeView.vue` / `NodeView.vue` | 路由级容器，装配对应 stores / composables 与展示组件 | 直接 HTTP/WS、Canvas 绘制、大段领域计算 |
-| L6 | `app/router.ts` / `bootstrap.ts` / `App.vue` / `main.ts` | 路由创建与旧 hash 显式归一化、启动编排（配置→字体→主题→流→标题）、根组件挂载 | 业务细节与协议实现 |
+| L6 | `app/router.ts` / `bootstrap.ts` / `App.vue` / `main.ts` | 路由创建与旧 hash 显式归一化、启动编排（主题与历史偏好恢复→配置→字体→流→标题）、根组件挂载 | 业务细节与协议实现 |
 
 ---
 
@@ -236,7 +238,7 @@ flowchart TD
 3. **传输层解耦**：`services` 仅可导入 `types`、`config` 与自身（无环），严禁导入 `vue`、`pinia`、`domain`、`presentation`、`stores`、`platform`。
 4. **领域层纯净**：`domain` 仅可导入 `types`、`config` 与自身（无环），不包含 CSS 变量、DOM、网络请求与展示文案。
 5. **展示组件无状态源耦合**：`components/**` 严禁导入 `stores`、`services`、`composables`、`views`、`app`；`components/world` 仅可依赖自身与 `assets`；特性组件目录（`home`、`detail`、`history`、`layout`）彼此隔离，禁止横向互相引用。
-6. **Store 内部单向**：`theme → config`、`nodes → config`、`pingSpark → {config, nodes}`，`config` 与 `homeFilter` 不依赖其他 store。
+6. **Store 内部单向**：`theme → config`、`nodes → config`、`pingSpark → {config, nodes}`、`historyPreferences → config`，`config` 与 `homeFilter` 不依赖其他 store。
 7. **无导入期副作用**：`router.ts` 与 `stores/theme.ts` 不在模块顶层修改 `window.location` 或注册 `matchMedia` 监听器，统一由 `main.ts` / `app/bootstrap.ts` 显式启动。
 
 ### 3.2 自动化校验

@@ -14,26 +14,31 @@ import { useAbortableTask } from './useAbortableTask.ts'
 import { useProbeHistory } from './useProbeHistory.ts'
 import { useResourceHistory } from './useResourceHistory.ts'
 
+export interface HistoryRangeRefs {
+  resHours: Ref<number>
+  trafficHours: Ref<number>
+  dailyHours: Ref<number>
+  availDays: Ref<number>
+}
+
 export interface UseNodeHistoryOptions {
   nodeId: Ref<string>
   loadPeriods: Ref<number[]>
   allTargets: Ref<string[]>
   probePreviewLimit: Ref<number>
+  ranges: HistoryRangeRefs
 }
 
 /**
  * Coordinates all 6 Bling history endpoints for the node detail page:
- * range controls, linked crosshair timestamp, 60s refresh timer,
+ * loading for the caller-owned range refs, linked crosshair timestamp, 60s refresh timer,
  * `visibilitychange` abort/reload, and cleanup on route switch / unmount.
  */
-export function useNodeHistory({ nodeId, loadPeriods, allTargets, probePreviewLimit }: UseNodeHistoryOptions) {
+export function useNodeHistory({ nodeId, loadPeriods, allTargets, probePreviewLimit, ranges }: UseNodeHistoryOptions) {
   const configStore = useConfigStore()
   const client = createHistoryClient(() => configStore.apiBase)
 
-  const resHours = ref<number>(Number(configStore.config.defaultRange) || 6)
-  const trafficHours = ref<number>(Number(configStore.config.defaultTrafficRange) || 24)
-  const dailyHours = ref<number>(Number(configStore.config.defaultDailyTrafficRange) || 720)
-  const availDays = ref<number>(configStore.config.defaultAvailabilityDays || 30)
+  const { resHours, trafficHours, dailyHours, availDays } = ranges
   const syncTime = ref<number | null>(null)
 
   const availability = useAbortableTask<HistoryEnvelope<AvailabilityData>>('可用率加载失败')
@@ -103,10 +108,6 @@ export function useNodeHistory({ nodeId, loadPeriods, allTargets, probePreviewLi
   })
 
   return {
-    resHours,
-    trafficHours,
-    dailyHours,
-    availDays,
     syncTime,
     availability,
     traffic,

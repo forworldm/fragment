@@ -2,12 +2,12 @@
 import { computed } from 'vue'
 import PixelChart from '@/components/chart/PixelChart.vue'
 import { DAILY_TRAFFIC_RANGES, TRAFFIC_RANGES } from '@/config/history'
+import type { TrafficChartMode } from '@/config/historyPreferences'
 import {
   buildDailyTrafficChart,
   buildTrafficChart,
   fmtMiB,
   fmtMiBAxis,
-  type TrafficChartMode,
 } from '@/presentation/historyCharts'
 import type { DailyTrafficData, HistoryEnvelope, TrafficHistoryData } from '@/types/api'
 import { utcDayLabel, utcDayTick } from '@/utils/datetime'

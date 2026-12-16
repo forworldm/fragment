@@ -15,11 +15,12 @@ import { useNodeHistory } from '@/composables/useNodeHistory'
 import { useSingleNode } from '@/composables/useSingleNode'
 import { HOUR_MS } from '@/config/constants'
 import { resolutionForSpan, RESOURCE_RANGES } from '@/config/history'
+import type { HistorySectionTab } from '@/config/historyPreferences'
 import { normalizeProbeLimit, probeTargets } from '@/domain/probes'
 import { loadList } from '@/domain/resources'
-import type { HistorySectionTab, TrafficChartMode } from '@/presentation/historyCharts'
 import { resolutionStepLabel } from '@/presentation/labels'
 import { useConfigStore } from '@/stores/config'
+import { useHistoryPreferencesStore } from '@/stores/historyPreferences'
 import { useNodesStore } from '@/stores/nodes'
 
 const props = defineProps<{ id: string }>()
@@ -33,11 +34,23 @@ const probePreviewLimit = computed(() => normalizeProbeLimit(config.value.pingPr
 const loadPeriods = computed(() => node.value ? loadList(node.value).map(l => l.periodMs) : [])
 const allTargets = computed(() => node.value ? probeTargets(node.value) : [])
 
+// Restored once by app/bootstrap before any route renders.
+const historyPreferences = useHistoryPreferencesStore()
 const {
+  section,
+  trafficMode,
+  dailyMode,
+  connSplit,
+  probeView,
+  showProbeBand,
   resHours,
   trafficHours,
   dailyHours,
   availDays,
+  hasOverrides: hasHistoryOverrides,
+} = storeToRefs(historyPreferences)
+
+const {
   syncTime,
   availability,
   traffic,
@@ -45,7 +58,13 @@ const {
   resources,
   probes,
   reloadAll,
-} = useNodeHistory({ nodeId, loadPeriods, allTargets, probePreviewLimit })
+} = useNodeHistory({
+  nodeId,
+  loadPeriods,
+  allTargets,
+  probePreviewLimit,
+  ranges: { resHours, trafficHours, dailyHours, availDays },
+})
 
 const { data: availData, loading: availLoading, error: availError } = availability
 const { data: trafficData, loading: trafficLoading, error: trafficError } = traffic
@@ -59,15 +78,8 @@ const {
   anyLoading: probesLoading,
 } = probes
 
-// Local display toggles kept at view level so switching section tabs preserves user choices.
-const section = ref<HistorySectionTab>('all')
 const showSection = (name: Exclude<HistorySectionTab, 'all'>) => section.value === 'all' || section.value === name
 const expandLiveProbes = ref(false)
-const trafficMode = ref<TrafficChartMode>('step')
-const dailyMode = ref<TrafficChartMode>('bar')
-const connSplit = ref(false)
-const probeView = ref<'merged' | 'split'>('merged')
-const showProbeBand = ref(true)
 
 watch(nodeId, () => { expandLiveProbes.value = false })
 
@@ -108,7 +120,12 @@ const resStepLabel = computed(() => resolutionStepLabel(resolutionForSpan(resHou
         />
       </div>
 
-      <HistorySectionTabs v-model="section" />
+      <div class="history-controls">
+        <HistorySectionTabs v-model="section" />
+        <button class="btn" type="button" :disabled="!hasHistoryOverrides" @click="historyPreferences.reset()">
+          恢复历史默认
+        </button>
+      </div>
 
       <AvailabilitySection
         v-if="showSection('availability')"
@@ -189,11 +206,15 @@ const resStepLabel = computed(() => resolutionStepLabel(resolutionForSpan(resHou
   padding-top: 20px;
 }
 
-.top-actions {
+.top-actions,
+.history-controls {
   display: flex;
   align-items: center;
   gap: 10px;
 }
+
+.history-controls { flex-wrap: wrap; }
+.history-controls .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .grow { flex: 1; }
 .ghost { height: 280px; margin: 0; }

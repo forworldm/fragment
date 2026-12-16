@@ -2,6 +2,7 @@ import { axisTop, timeTicks } from '../chart/scale.ts'
 import type { ChartBand, Series } from '../chart/types.ts'
 import { DAY_MS, HOUR_MS } from '../config/constants.ts'
 import { resolutionForSpan } from '../config/history.ts'
+import type { TrafficChartMode } from '../config/historyPreferences.ts'
 import { alignDailySeries, alignTimeSeries, cumulativeObserved, type AlignedSeries } from '../domain/series.ts'
 import type {
   DailyTrafficData,
@@ -15,9 +16,6 @@ import type {
 import { clockFor, tickClock } from '../utils/datetime.ts'
 import { formatMiB, formatWindow, rate } from '../utils/format.ts'
 import { SERIES_PALETTE } from './tones.ts'
-
-export type HistorySectionTab = 'all' | 'traffic' | 'resources' | 'probes' | 'availability'
-export type TrafficChartMode = 'step' | 'bar' | 'cum'
 
 export interface LoadHistoryItem {
   periodMs: number

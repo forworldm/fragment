@@ -6,23 +6,27 @@ import { loadFonts } from '@/platform/fonts'
 import { applyDarkClass, readFaviconHref, setDocumentTitle } from '@/platform/themeDom'
 import { formatTransportMeta } from '@/presentation/labels'
 import { useConfigStore } from '@/stores/config'
+import { useHistoryPreferencesStore } from '@/stores/historyPreferences'
 import { useNodesStore } from '@/stores/nodes'
 import { useThemeStore } from '@/stores/theme'
 
 /**
  * Top-level application lifecycle wiring:
- * theme sync -> static config load -> on-demand font sync -> realtime stream -> document title.
+ * theme + history preference restore -> static config load -> on-demand font sync
+ * -> realtime stream -> document title.
  */
 export function useAppBootstrap() {
   const route = useRoute()
   const configStore = useConfigStore()
   const nodesStore = useNodesStore()
   const themeStore = useThemeStore()
+  const historyPreferences = useHistoryPreferencesStore()
 
   const ready = ref(false)
   const siteIconUrl = ref('./favicon.svg')
 
   themeStore.init()
+  historyPreferences.init()
   watchEffect(() => applyDarkClass(themeStore.dark))
 
   watch(

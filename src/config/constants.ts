@@ -15,6 +15,7 @@ export const DEFAULT_API_BASE = '/api/v1/nodes'
 export const DEFAULT_SITE_NAME = 'Bling · Pixel'
 export const LOCAL_CONFIG_KEY = 'bling-pixel-prefs-v1'
 export const THEME_STORAGE_KEY = 'theme'
+export const HISTORY_PREFERENCES_KEY = 'bling-pixel-history-prefs-v1'
 
 // ---- Realtime transport ----
 export const MIN_POLL_INTERVAL_MS = 1_000

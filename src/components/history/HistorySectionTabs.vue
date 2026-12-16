@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HistorySectionTab } from '@/presentation/historyCharts'
+import type { HistorySectionTab } from '@/config/historyPreferences'
 
 const model = defineModel<HistorySectionTab>({ required: true })
 
