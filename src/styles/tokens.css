@@ -1,0 +1,45 @@
+:root {
+  --bg: #f4f0e6;
+  --panel: #fffdf7;
+  --ink: #1b1b1f;
+  --muted: #77726a;
+  --shadow: #1b1b1f;
+  --track: #e4dfd2;
+  --grid: #e9e4d8;
+  --green: #2fa85a;
+  --yellow: #e0a92a;
+  --red: #d9443f;
+  --blue: #3d7fd9;
+  --purple: #8b5cd6;
+
+  --b: 3px;
+  --s: 4px;
+  --fs: 12px;
+  --font: 'Fusion Pixel', ui-monospace, 'PingFang SC', 'Microsoft YaHei', monospace;
+  --display: 'Silkscreen', var(--font);
+
+  color-scheme: light;
+}
+
+:root.dark {
+  --bg: #15151b;
+  --panel: #1f1f28;
+  --ink: #e8e4d8;
+  --muted: #8d8980;
+  --shadow: #3a3a4a;
+  --track: #2d2d38;
+  --grid: #292933;
+  --green: #4fd07b;
+  --yellow: #f2c14e;
+  --red: #ef6461;
+  --blue: #5b9cf0;
+  --purple: #a883f0;
+
+  color-scheme: dark;
+}
+
+/* Fusion Pixel draws at 12px; the system font needs a touch more to be read. */
+:root.system-font {
+  --fs: 13px;
+  --font: ui-sans-serif, system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}

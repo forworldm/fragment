@@ -1,9 +1,14 @@
-import type { BlingNode, PingProbe } from '../api/types.ts'
-
-export const LOSS_WARN_PCT = 5
-export const LOSS_DANGER_PCT = 15
+import {
+  DEFAULT_PROBE_LIMIT,
+  LATENCY_FAST_MS,
+  LATENCY_MEDIUM_MS,
+  LOSS_DANGER_PCT,
+  LOSS_WARN_PCT,
+} from '../config/constants.ts'
+import type { BlingNode, PingProbe } from '../types/api.ts'
 
 export type LossTone = 'ok' | 'warn' | 'danger' | 'unknown'
+export type LatencyTone = 'fast' | 'medium' | 'slow' | 'timeout' | 'unknown'
 
 export interface ProbeSummary {
   target: string
@@ -31,10 +36,16 @@ export function lossTone(lossPct: number | null): LossTone {
   return 'ok'
 }
 
-/** Shared latency color tiers matching Theme-Pixel. */
-export function latencyColor(ms: number | null, isTimeout = false): string {
-  if (ms === null || !Number.isFinite(ms)) return isTimeout ? 'var(--red)' : 'var(--muted)'
-  return ms < 100 ? 'var(--green)' : ms < 200 ? 'var(--yellow)' : 'var(--red)'
+/** Semantic latency tier (mapped to CSS tokens in `presentation/tones.ts`). */
+export function latencyTone(ms: number | null, isTimeout = false): LatencyTone {
+  if (ms === null || !Number.isFinite(ms)) return isTimeout ? 'timeout' : 'unknown'
+  if (ms < LATENCY_FAST_MS) return 'fast'
+  if (ms < LATENCY_MEDIUM_MS) return 'medium'
+  return 'slow'
+}
+
+export function normalizeProbeLimit(limit: number | null | undefined): number {
+  return Math.max(1, Math.floor(limit || DEFAULT_PROBE_LIMIT))
 }
 
 export function probeStats(p: PingProbe): ProbeSummary {

@@ -1,7 +1,13 @@
-import type { DailyTrafficPoint, HistoryMeta, ProbeHistoryPoint } from '../api/types.ts'
-
-export const DAY_MS = 86_400_000
-const MAX_BUCKETS = 4000
+import {
+  AVAIL_FULL_PCT,
+  AVAIL_GOOD_PCT,
+  AVAIL_WARN_PCT,
+  DAY_MS,
+  MAX_DAILY_BUCKETS,
+  MAX_SERIES_BUCKETS,
+  SPARK_COUNT,
+} from '../config/constants.ts'
+import type { AvailabilityPoint, DailyTrafficPoint, HistoryMeta, ProbeHistoryPoint } from '../types/api.ts'
 
 export interface AlignedSeries<T> {
   /** Bucket start timestamps (epoch ms), evenly spaced by `stepMs`. */
@@ -31,8 +37,8 @@ export function alignTimeSeries<T extends { at_ms: number }>(
     return { times: [], points: [], fromMs, toMs, stepMs, observedCount: 0 }
   }
   const count = Math.round((toMs - fromMs) / stepMs)
-  if (count <= 0 || count > MAX_BUCKETS) {
-    // Fallback for unexpectedly dense ranges: keep raw sorted points and let PixelChart break on stepMs gaps.
+  if (count <= 0 || count > MAX_SERIES_BUCKETS) {
+    // Fallback for unexpectedly dense ranges: keep raw sorted points and break on stepMs gaps.
     const sorted = [...rawPoints].sort((a, b) => a.at_ms - b.at_ms)
     return {
       times: sorted.map(p => p.at_ms),
@@ -90,7 +96,7 @@ export function alignDailySeries(
     start = Math.min(start, parsed[0]!.t)
     end = Math.max(end, parsed.at(-1)!.t + DAY_MS)
   }
-  const count = Math.min(400, Math.max(0, Math.round((end - start) / DAY_MS)))
+  const count = Math.min(MAX_DAILY_BUCKETS, Math.max(0, Math.round((end - start) / DAY_MS)))
   const times = new Array<number>(count)
   const days = new Array<string>(count)
   const points = new Array<DailyTrafficPoint | null>(count).fill(null)
@@ -127,6 +133,14 @@ export type SparkSample =
   | { kind: 'loss', atMs: number, lossPct: number }
   | { kind: 'gap', atMs: number }
 
+export type SparkEntry =
+  | { state: 'ok', samples: SparkSample[] }
+  | { state: 'not_found' }
+  | { state: 'empty' }
+
+/** Keyed by `${nodeId}\0${target}` so IDs containing `/` or `:` never collide. */
+export const sparkKey = (nodeId: string, target: string): string => `${nodeId}\0${target}`
+
 /**
  * Build the latest `count` 1-minute pixel-strip slots from a probe history response,
  * strictly separating valid latency, 100% loss (timeout), and omitted buckets (gap).
@@ -135,7 +149,7 @@ export function buildSparkBuckets(
   rawPoints: readonly ProbeHistoryPoint[],
   intervalSeconds: number,
   meta: Pick<HistoryMeta, 'from_ms' | 'to_ms'>,
-  count = 24,
+  count = SPARK_COUNT,
 ): SparkSample[] {
   const aligned = alignTimeSeries(rawPoints, intervalSeconds, meta)
   if (!aligned.times.length) return []
@@ -163,4 +177,34 @@ export function buildSparkBuckets(
     }
   }
   return out
+}
+
+export type AvailabilityTone = 'full' | 'good' | 'warn' | 'bad' | 'none'
+
+export function availabilityTone(value: number | null): AvailabilityTone {
+  if (value === null || !Number.isFinite(value)) return 'none'
+  if (value >= AVAIL_FULL_PCT) return 'full'
+  if (value >= AVAIL_GOOD_PCT) return 'good'
+  if (value >= AVAIL_WARN_PCT) return 'warn'
+  return 'bad'
+}
+
+export interface AvailabilitySummary {
+  total: number
+  known: number
+  nullDays: number
+  avg: number | null
+}
+
+/** Excludes `null` days (ambiguous between no observation and zero online time). */
+export function summarizeAvailability(points: readonly AvailabilityPoint[]): AvailabilitySummary {
+  const known = points
+    .map(p => p.online_percent)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+  return {
+    total: points.length,
+    known: known.length,
+    nullDays: points.length - known.length,
+    avg: known.length ? known.reduce((a, b) => a + b, 0) / known.length : null,
+  }
 }

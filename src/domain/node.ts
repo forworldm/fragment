@@ -1,16 +1,14 @@
-import type { BlingNode } from '../api/types.ts'
+import type { BlingNode } from '../types/api.ts'
 
 export type StackKind = 'dual' | 'v4' | 'v6' | 'unknown' | 'off'
+export type OfflineReason = 'both_unreachable' | 'unprobed'
 
 export interface OnlineState {
   online: boolean
   v4: boolean | null
   v6: boolean | null
   stack: StackKind
-  /** Short 8-bit badge text for cards & headers. */
-  badge: string
-  /** Descriptive Chinese label for tooltips & detail view. */
-  label: string
+  offlineReason?: OfflineReason
 }
 
 export interface NodeLocation {
@@ -18,7 +16,13 @@ export interface NodeLocation {
   text: string
   /** True when taken from `metadata.region`; false when inferred from IP probe. */
   configured: boolean
-  sourceLabel: string
+  source: 'metadata' | 'ipv4' | 'ipv6'
+}
+
+export interface NodeTagItem {
+  key: string
+  text: string
+  custom: boolean
 }
 
 /** Display name falls back to `id` when `metadata.name` is null or blank. */
@@ -40,24 +44,19 @@ export function onlineState(node: BlingNode, discoveryOnline?: boolean): OnlineS
   const v6 = typeof probe?.ipv6?.online === 'boolean' ? probe.ipv6.online : null
 
   if (v4 === true || v6 === true) {
-    if (v4 === true && v6 === true) {
-      return { online: true, v4, v6, stack: 'dual', badge: 'V4+V6', label: '在线 · IPv4 / IPv6 双栈' }
-    }
-    if (v4 === true) {
-      return { online: true, v4, v6, stack: 'v4', badge: 'IPv4', label: '在线 · 仅 IPv4 可达' }
-    }
-    return { online: true, v4, v6, stack: 'v6', badge: 'IPv6', label: '在线 · 仅 IPv6 可达' }
+    const stack: StackKind = v4 === true && v6 === true ? 'dual' : v4 === true ? 'v4' : 'v6'
+    return { online: true, v4, v6, stack }
   }
 
   if (v4 === false && v6 === false) {
-    return { online: false, v4, v6, stack: 'off', badge: 'OFFLINE', label: '离线（IPv4 / IPv6 均不可达）' }
+    return { online: false, v4, v6, stack: 'off', offlineReason: 'both_unreachable' }
   }
 
   // At least one probe is null and neither is true.
   if (discoveryOnline === true) {
-    return { online: true, v4, v6, stack: 'unknown', badge: 'ONLINE', label: '在线 · IP 协议探测未知' }
+    return { online: true, v4, v6, stack: 'unknown' }
   }
-  return { online: false, v4, v6, stack: 'off', badge: 'OFFLINE', label: '离线或尚未收到有效 IP 探测' }
+  return { online: false, v4, v6, stack: 'off', offlineReason: 'unprobed' }
 }
 
 /**
@@ -68,15 +67,19 @@ export function onlineState(node: BlingNode, discoveryOnline?: boolean): OnlineS
 export function locationOf(node: BlingNode): NodeLocation | null {
   const configured = node.metadata?.region?.trim()
   if (configured) {
-    return { text: configured, configured: true, sourceLabel: `配置地区：${configured}` }
+    return { text: configured, configured: true, source: 'metadata' }
   }
   const probe = node.status?.network?.ip_probe
   const v4 = probe?.ipv4?.reported_region?.trim()
+  if (v4) return { text: v4, configured: false, source: 'ipv4' }
   const v6 = probe?.ipv6?.reported_region?.trim()
-  const reported = v4 || v6
-  if (!reported) return null
-  const proto = v4 ? 'IPv4' : 'IPv6'
-  return { text: reported, configured: false, sourceLabel: `${proto} 探测地区（未配置节点地区）：${reported}` }
+  if (v6) return { text: v6, configured: false, source: 'ipv6' }
+  return null
+}
+
+/** Prefer server snapshot timestamp when positive, otherwise current wall clock. */
+export function referenceNow(snapshotUpdated: number, fallbackNow = Date.now()): number {
+  return snapshotUpdated > 0 ? snapshotUpdated : fallbackNow
 }
 
 /** Use `client_timestamp` when pairing with `boot_time` so both share the node's clock. */
@@ -88,6 +91,30 @@ export function uptimeMs(node: BlingNode, snapshotUpdated?: number): number | nu
     : (snapshotUpdated && snapshotUpdated > 0 ? snapshotUpdated : Date.now())
   const diff = ref - boot
   return diff >= 0 ? diff : null
+}
+
+/** Elapsed ms since `client_timestamp` relative to `nowMs`, or null when missing. */
+export function lastReportDiffMs(node: Pick<BlingNode, 'client_timestamp'>, nowMs: number): number | null {
+  return Number.isFinite(node.client_timestamp) && node.client_timestamp > 0
+    ? nowMs - node.client_timestamp
+    : null
+}
+
+/** Deduplicated, trimmed metadata tags plus optional `metadata.custom` item. */
+export function nodeTags(node: Pick<BlingNode, 'metadata'>, includeCustom = true): NodeTagItem[] {
+  const out: NodeTagItem[] = []
+  const seen = new Set<string>()
+  for (const raw of node.metadata?.tags ?? []) {
+    const text = typeof raw === 'string' ? raw.trim() : ''
+    if (!text || seen.has(text)) continue
+    seen.add(text)
+    out.push({ key: `t:${text}`, text, custom: false })
+  }
+  const custom = includeCustom ? node.metadata?.custom?.trim() : ''
+  if (custom) {
+    out.push({ key: `c:${custom}`, text: custom, custom: true })
+  }
+  return out
 }
 
 /** Returns display names shared by 2+ nodes so the UI can disambiguate with `id`. */

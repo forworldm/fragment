@@ -1,4 +1,4 @@
-import type { BlingNode, ConnectionCounts } from '../api/types.ts'
+import type { BlingNode, ConnectionCounts } from '../types/api.ts'
 
 function finite(v: number | null | undefined): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
@@ -55,7 +55,7 @@ export function loadList(node: BlingNode, limit = Infinity): LoadWindow[] {
 export interface ByteUsage {
   used: number | null
   total: number | null
-  /** 0..100+ percentage, or null when either reading is missing or total <= 0. */
+  /** 0..100 percentage, or null when either reading is missing or total <= 0. */
   percent: number | null
 }
 
@@ -66,6 +66,10 @@ export function usageOf(node: BlingNode, key: 'memory' | 'swap' | 'disk'): ByteU
     ? Math.min(100, (used / total) * 100)
     : null
   return { used, total, percent }
+}
+
+export function hasSwap(swap: ByteUsage | null): boolean {
+  return Boolean(swap && ((swap.total !== null && swap.total > 0) || (swap.used !== null && swap.used > 0)))
 }
 
 export function diskIo(node: BlingNode): { read: number | null, write: number | null } {
@@ -91,6 +95,13 @@ export function tasksOf(node: BlingNode): { processes: number | null, threads: n
     threads: nonNeg(tasks?.threads),
   }
 }
+
+export const CONNECTION_KEYS: readonly { key: keyof ConnectionCounts, label: string }[] = [
+  { key: 'tcp', label: 'TCP' },
+  { key: 'udp', label: 'UDP' },
+  { key: 'time_wait', label: 'TIME_WAIT' },
+  { key: 'raw', label: 'RAW' },
+]
 
 /** Sum IPv4 + IPv6 for a connection state; null only when both are missing. */
 export function sumConn(node: BlingNode, key: keyof ConnectionCounts): number | null {

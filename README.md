@@ -13,7 +13,7 @@
 - **实时传输**：
   - 首屏立即请求一次 `GET /api/v1/nodes/stats` 避免等待握手超时，同时尝试 WebSocket（`wsPath: "auto"` 依次尝试 `/api/v1/nodes/stream` 与 `/api/v1/nodes/stats`，兼容 Nginx 转发与直连 Bling）。
   - 页面切到后台时通过 WS 发送 `{"command":"stop"}`，回到前台发送 `{"command":"start"}`；WS 不可用时自动降级为 HTTP 轮询（`POLL`）并定时重试恢复。
-  - `src/api/stream.ts` 同时封装了 `?stopped=1` 与 `subscribe` / `unsubscribe` / `stop` / `start` 订阅协议。
+  - `src/services/stream.ts` 同时封装了 `?stopped=1` 与 `subscribe` / `unsubscribe` / `stop` / `start` 订阅协议（通过回调与 Pinia 状态层 `src/stores/nodes.ts` 解耦）。
 - **在线状态与元数据**：
   - 由 `ip_probe.ipv4/ipv6.online` 推导协议栈状态（`V4+V6` / `IPv4` / `IPv6` / `OFFLINE`），并在两项均为 `null` 时结合 `GET /api/v1/nodes` 的 `online` 判定；严格区分 `metadata.region`（配置地区）与 `ip_probe.*.reported_region`（IP 探测地区，回退时以虚线边框标注）。
   - 首页支持按 `metadata.tags`（默认）、`region`、`provider` 三个维度分组筛选，以及 `全部 / 仅在线 / 仅离线` 状态过滤；`metadata.custom` 以虚线标签展示。
@@ -40,10 +40,16 @@
 npm install
 cp .env.example .env   # 设置 VITE_DEV_API 指向你的 Bling 服务
 npm run dev            # 启动本地开发服务器 (http://127.0.0.1:5173)
-npm test               # 运行 Node 内置单元测试
+npm test               # 运行 Node 内置单元测试（含架构边界与无环校验）
+npm run check:deps     # 使用 dependency-cruiser 校验模块依赖图与分层约束
+npm run typecheck      # 仅运行 vue-tsc 类型检查
 npm run build          # vue-tsc 类型检查并构建纯静态产物到 dist/
 npm run preview        # 本地预览 dist/
 ```
+
+## 目录与架构
+
+项目采用 7 层严格单向依赖架构（`main/app → views → components` 与 `composables → stores → services / presentation / chart → domain / utils / platform → config / types`），使用 Pinia 管理应用状态，`components/` 为纯展示层（不直接依赖 `stores` / `services` / `composables`）。完整模块职责清单与依赖图见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 运行时配置（`dist/config.json`）
 

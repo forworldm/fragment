@@ -1,88 +1,57 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildHistoryUrl, buildNodeStatsUrl, parseBlingFailure } from '../src/api/client.ts'
-import { createQueue } from '../src/api/queue.ts'
+import { makeRange, MAX_SPAN_MS, resolutionForSpan } from '../src/config/history.ts'
+import { clampLocalConfig, configDefaults, diffLocalOverrides, extractLocalConfig } from '../src/config/schema.ts'
+import { exportDeployConfig, parseImportedConfig } from '../src/config/transfer.ts'
+import { applyFullSnapshot, applyPartialSnapshot, reconcileWithDiscovery } from '../src/domain/cache.ts'
 import {
-  applyFullSnapshot,
-  applyPartialSnapshot,
-  reconcileWithDiscovery,
-  resolveWsCandidates,
-  validateSnapshot,
-} from '../src/api/stream.ts'
-import { displayName, duplicateDisplayNames, locationOf, matchesQuery, onlineState, uptimeMs } from '../src/domain/node.ts'
-import { pickProbes, probeList, probeStats, probeTargets } from '../src/domain/probes.ts'
-import { loadList, sumConn, usageOf } from '../src/domain/resources.ts'
-import { alignDailySeries, alignTimeSeries, buildSparkBuckets, cumulativeObserved } from '../src/domain/series.ts'
-import {
-  aggregateRxTx,
-  countedBytes,
   cycleInstant,
-  cycleUsage,
-  deltaBytes,
   expiryReminders,
   nextCycleTime,
   parseCycleDate,
+  paymentStatus,
   resolveCycle,
-} from '../src/domain/traffic.ts'
-import { exportDeployConfig, parseImportedConfig } from '../src/lib/config-transfer.ts'
-import { configDefaults } from '../src/api/config.ts'
-import { regionToCountryCode } from '../src/lib/region.ts'
-
-function makeNode(overrides = {}) {
-  return {
-    id: 'node-01',
-    client_timestamp: 1797249599000,
-    metadata: {
-      name: 'Edge 01',
-      provider: 'Example Cloud',
-      order: 1,
-      custom: null,
-      region: 'Singapore',
-      timezone_offset_ms: 28800000,
-      tags: ['edge'],
-    },
-    service_plan: { payment: null, traffic: null },
-    host: {
-      platform: { os: 'Debian 12', kernel: '6.8.0', virtualization: 'kvm', boot_time: 1797163199000 },
-      cpu: { model: 'AMD EPYC 7763', GNU: undefined, logical_cores: 4 },
-      memory: { total_bytes: 4096 },
-      swap: { total_bytes: 0 },
-      disk: { total_bytes: 10000 },
-    },
-    status: {
-      resources: {
-        cpu: { total_pct: 12.5, user_pct: 8, system_pct: 4, iowait_pct: 0.5, steal_pct: 0 },
-        load: [{ period_ms: 300000, value: 0.4 }, { period_ms: 60000, value: 0.8 }],
-        memory: { used_bytes: 1024 },
-        swap: { used_bytes: 0 },
-        disk: { used_bytes: 5000, read_rate: 100, write_rate: 200 },
-        tasks: { processes: 50, threads: 120 },
-      },
-      network: {
-        ip_probe: {
-          ipv4: { source: 'ipinfo', address: null, reported_region: 'SG', online: true },
-          ipv6: { source: 'ipinfo', address: null, reported_region: 'SG', online: true },
-        },
-        snapshots: {
-          calendar: { day: { rx: 900, tx: 400 }, month: { rx: 500, tx: 200 }, year: { rx: 100, tx: 50 } },
-          billing: { daily: { rx: 850, tx: 380 }, monthly: { rx: 600, tx: 300 }, annual: { rx: 200, tx: 100 } },
-        },
-        traffic: {
-          rate: { rx: 1024, tx: 512 },
-          total: { rx: 1000, tx: 500 },
-          recent: { rx: 100, tx: 50 },
-        },
-      },
-      connections: {
-        ipv4: { tcp: 10, udp: null, time_wait: 2, raw: 0 },
-        ipv6: { tcp: 5, udp: null, time_wait: null, raw: 0 },
-      },
-      ping_probes: [],
-    },
-    ...overrides,
-  }
-}
+} from '../src/domain/cycle.ts'
+import {
+  displayName,
+  duplicateDisplayNames,
+  locationOf,
+  matchesQuery,
+  nodeTags,
+  onlineState,
+  uptimeMs,
+} from '../src/domain/node.ts'
+import {
+  appendSpeedSample,
+  buildGroupBuckets,
+  buildScopeKey,
+  filterAndOrderNodes,
+  filterByScope,
+  scopeKeysForNode,
+  summarizeOverview,
+} from '../src/domain/overview.ts'
+import { latencyTone, normalizeProbeLimit, pickProbes, probeList, probeStats, probeTargets } from '../src/domain/probes.ts'
+import { hasSwap, loadList, sumConn, usageOf } from '../src/domain/resources.ts'
+import { countRuntimeMilestones, runtimeProgress } from '../src/domain/runtime.ts'
+import {
+  alignDailySeries,
+  alignTimeSeries,
+  availabilityTone,
+  buildSparkBuckets,
+  cumulativeObserved,
+  sparkKey,
+  summarizeAvailability,
+} from '../src/domain/series.ts'
+import { sortNodes } from '../src/domain/sort.ts'
+import { aggregateRxTx, countedBytes, cycleUsage, deltaBytes, trafficBreakdown } from '../src/domain/traffic.ts'
+import { buildHistoryUrl, buildNodeStatsUrl, parseBlingFailure } from '../src/services/http.ts'
+import { validateSnapshot } from '../src/services/nodesApi.ts'
+import { createQueue } from '../src/services/queue.ts'
+import { resolveWsCandidates } from '../src/services/stream.ts'
+import { osLogo } from '../src/utils/osLogo.ts'
+import { regionToCountryCode } from '../src/utils/region.ts'
+import { makeNode } from './helpers.mjs'
 
 test('URL encoding encodes each path segment exactly once (a/b vs a%2Fb vs +)', () => {
   assert.equal(buildNodeStatsUrl('/api/v1/nodes', 'a/b'), '/api/v1/nodes/stats/a%2Fb')
@@ -126,27 +95,32 @@ test('Cycle instant matches exact Bling API spec examples and month-end clamping
   assert.deepEqual(parseCycleDate(20260115), { year: 2026, month: 1, day: 15 })
   assert.equal(parseCycleDate(1399), null)
 
-  // Spec examples for 2026-12-15:
   const pay = cycleInstant(2026, 11, 15, 1001)
   assert.equal(new Date(pay).toISOString(), '2026-12-14T23:59:58.999Z')
 
   const reset = cycleInstant(2026, 11, 15, -19800123)
   assert.equal(new Date(reset).toISOString(), '2026-12-15T05:30:00.123Z')
 
-  // Reaching the exact reset millisecond enters the next cycle.
+  assert.equal(nextCycleTime({ period: 'monthly', date: 115, offset_ms: -19800123 }, reset - 1), reset)
   const afterReset = nextCycleTime({ period: 'monthly', date: 115, offset_ms: -19800123 }, reset)
   assert.equal(new Date(afterReset).toISOString(), '2027-01-15T05:30:00.123Z')
 
-  // Month-end clamping: Jan 31 -> Feb 28 (2026 non-leap) -> Mar 31.
   const feb = nextCycleTime({ period: 'monthly', date: 131, offset_ms: 0 }, Date.UTC(2026, 1, 1))
   assert.equal(new Date(feb).toISOString(), '2026-02-28T00:00:00.000Z')
   const mar = nextCycleTime({ period: 'monthly', date: 131, offset_ms: 0 }, feb)
   assert.equal(new Date(mar).toISOString(), '2026-03-31T00:00:00.000Z')
 
-  // One-time expired vs upcoming.
   const onePast = resolveCycle({ period: 'one_time', date: 20260115, offset_ms: null }, Date.UTC(2026, 5, 1))
   assert.equal(onePast.expired, true)
   assert.equal(nextCycleTime({ period: 'one_time', date: 20260115, offset_ms: null }, Date.UTC(2026, 5, 1)), null)
+
+  const expiredNode = makeNode({
+    service_plan: { payment: { cycle: { period: 'one_time', date: 20260115, offset_ms: 0 }, price: 10, currency: 'USD', auto_renew: false }, traffic: null },
+  })
+  const ps = paymentStatus(expiredNode, Date.UTC(2026, 0, 18))
+  assert.equal(ps.expired, true)
+  assert.equal(ps.pastDays, 3)
+  assert.equal(ps.days, -3)
 })
 
 test('Traffic delta, accounting modes, and quarterly fallback never misapply quota', () => {
@@ -165,7 +139,7 @@ test('Traffic delta, accounting modes, and quarterly fallback never misapply quo
   })
   const mu = cycleUsage(monthly)
   assert.equal(mu.kind, 'billing_monthly')
-  assert.equal(mu.used, 400) // max(1000-600, 500-300)
+  assert.equal(mu.used, 400)
   assert.equal(mu.limit, 1000)
   assert.equal(mu.percent, 40)
 
@@ -180,11 +154,15 @@ test('Traffic delta, accounting modes, and quarterly fallback never misapply quo
   assert.equal(qu.rx, 500)
   assert.equal(qu.tx, 300)
 
+  const rows = trafficBreakdown(quarterly)
+  assert.equal(rows.find(r => r.key === 'cal_month').planUnmatchedFallback, true)
+  assert.equal(rows.find(r => r.key === 'cal_month').primary, true)
+
   const agg = aggregateRxTx([{ rx: 100, tx: null }, { rx: 50, tx: 20 }])
   assert.deepEqual(agg, { rx: 150, tx: 20, rxKnown: 2, txKnown: 1, totalNodes: 2 })
 })
 
-test('Probe stats respect zero ping_count and zero successful pings', () => {
+test('Probe stats respect zero ping_count, zero successful pings, and semantic tones', () => {
   const zero = probeStats({ target: 'A', timestamp: null, ping_count: 0, loss_count: 0, latency_sum_ms: 0, min_latency_ms: null, max_latency_ms: null, latency_variance_ms2: null })
   assert.equal(zero.avg, null)
   assert.equal(zero.loss, null)
@@ -198,6 +176,14 @@ test('Probe stats respect zero ping_count and zero successful pings', () => {
   const ok = probeStats({ target: 'C', timestamp: 1000, ping_count: 60, loss_count: 1, latency_sum_ms: 1180, min_latency_ms: 18, max_latency_ms: 24, latency_variance_ms2: 2.25 })
   assert.equal(ok.avg, 20)
   assert.equal(ok.stddev, 1.5)
+
+  assert.equal(latencyTone(50), 'fast')
+  assert.equal(latencyTone(150), 'medium')
+  assert.equal(latencyTone(250), 'slow')
+  assert.equal(latencyTone(null, true), 'timeout')
+  assert.equal(latencyTone(null, false), 'unknown')
+  assert.equal(normalizeProbeLimit(0), 3)
+  assert.equal(normalizeProbeLimit(4.9), 4)
 
   const n = makeNode()
   n.status.ping_probes = [
@@ -232,7 +218,7 @@ test('Cache rules: partial snapshot never evicts; full snapshot & discovery do',
   assert.deepEqual(resolveWsCandidates('/api/v1/nodes', 'off'), [])
 })
 
-test('Series alignment preserves gaps and separates 100% loss from missing buckets', () => {
+test('Series alignment, sparklines, and availability summary preserve gaps and nulls', () => {
   const aligned = alignTimeSeries(
     [{ at_ms: 0, v: 1 }, { at_ms: 120_000, v: 3 }],
     60,
@@ -265,18 +251,66 @@ test('Series alignment preserves gaps and separates 100% loss from missing bucke
     3,
   )
   assert.deepEqual(sparks.map(s => s.kind), ['ok', 'gap', 'loss'])
+  assert.notEqual(sparkKey('a:b', 'c'), sparkKey('a', 'b:c'))
+
+  const avail = summarizeAvailability([
+    { day: '2026-01-01', online_percent: 100 },
+    { day: '2026-01-02', online_percent: 90 },
+    { day: '2026-01-03', online_percent: null },
+  ])
+  assert.deepEqual(avail, { total: 3, known: 2, nullDays: 1, avg: 95 })
+  assert.equal(availabilityTone(99.9), 'full')
+  assert.equal(availabilityTone(99.2), 'good')
+  assert.equal(availabilityTone(96), 'warn')
+  assert.equal(availabilityTone(80), 'bad')
+  assert.equal(availabilityTone(null), 'none')
 })
 
-test('Node helpers, region mapping, expiry reminders, queue, and config transfer', async () => {
+test('Overview grouping, filtering, sorting, runtime milestones, and rolling speed share one source of truth', () => {
+  const on = makeNode({ id: 'n1', metadata: { name: 'B', provider: 'P1', order: 1, custom: 'prod', region: 'SG', timezone_offset_ms: 0, tags: [' edge ', 'edge'] } })
+  const off = makeNode({ id: 'n2', metadata: { name: 'A', provider: null, order: 2, custom: null, region: null, timezone_offset_ms: 0, tags: [] } })
+  off.status.network.ip_probe.ipv4.online = false
+  off.status.network.ip_probe.ipv6.online = false
+
+  assert.deepEqual(scopeKeysForNode(on), ['*', 'tag:edge', 'region:SG', 'provider:P1'])
+  assert.equal(buildScopeKey('tag', 'edge'), 'tag:edge')
+  assert.deepEqual(buildGroupBuckets([on, off], 'tag'), [
+    { value: null, count: 2 },
+    { value: 'edge', count: 1 },
+    { value: '', count: 1 },
+  ])
+  assert.deepEqual(filterByScope([on, off], 'tag', '').map(n => n.id), ['n2'])
+  assert.deepEqual(filterAndOrderNodes([off, on], new Map(), '', 'all').map(n => n.id), ['n1', 'n2'])
+  assert.deepEqual(sortNodes([off, on], 'cpu', 'ascending', new Map(), 0).map(n => n.id), ['n1', 'n2'])
+  assert.deepEqual(sortNodes([on, off], 'name', 'ascending', new Map(), 0).map(n => n.id), ['n2', 'n1'])
+
+  const summary = summarizeOverview([on, off], new Map())
+  assert.equal(summary.onlineCount, 1)
+  assert.deepEqual(summary.stacks, { dual: 1, v4: 0, v6: 0 })
+  assert.equal(summary.speed.rx, 1024)
+
+  const hist = appendSpeedSample(new Map(), [on, off], new Map(), 1000)
+  assert.deepEqual(hist.get('tag:edge'), [{ atMs: 1000, rx: 1024, tx: 512 }])
+  assert.deepEqual(hist.get('tag:'), [{ atMs: 1000, rx: 0, tx: 0 }])
+
+  assert.equal(runtimeProgress(86_400 * 3 + 43_200).label, '03')
+  assert.equal(runtimeProgress(86_400 * 3 + 43_200).progress, 50)
+  assert.deepEqual(countRuntimeMilestones([on, off], new Map(), 0).map(m => m.count), [1, 0, 0])
+  assert.deepEqual(nodeTags(on, true).map(t => t.key), ['t:edge', 'c:prod'])
+})
+
+test('Node helpers, region/OS mapping, expiry reminders, config schema/transfer, and queue', async () => {
   const n = makeNode({ id: 'edge-02', metadata: { name: null, provider: null, order: null, custom: null, region: null, timezone_offset_ms: null, tags: [] } })
   assert.equal(displayName(n), 'edge-02')
   assert.equal(locationOf(n).configured, false)
+  assert.equal(locationOf(n).source, 'ipv4')
   assert.equal(locationOf(n).text, 'SG')
   assert.equal(uptimeMs(n), 86_400_000)
   assert.equal(loadList(n)[0].periodMs, 60_000)
   assert.equal(sumConn(n, 'tcp'), 15)
   assert.equal(sumConn(n, 'udp'), null)
   assert.equal(usageOf(n, 'memory').percent, 25)
+  assert.equal(hasSwap(usageOf(n, 'swap')), false)
   assert.equal(matchesQuery(n, 'edge-02'), true)
   assert.equal(duplicateDisplayNames([makeNode({ id: '1' }), makeNode({ id: '2' })]).has('Edge 01'), true)
 
@@ -284,24 +318,33 @@ test('Node helpers, region mapping, expiry reminders, queue, and config transfer
   n.status.network.ip_probe.ipv6.online = null
   assert.equal(onlineState(n, true).stack, 'unknown')
   assert.equal(onlineState(n, false).online, false)
+  assert.equal(onlineState(n, false).offlineReason, 'unprobed')
 
   assert.equal(regionToCountryCode('Singapore'), 'SG')
   assert.equal(regionToCountryCode('法兰克福'), 'DE')
   assert.equal(regionToCountryCode('UK'), 'GB')
   assert.equal(regionToCountryCode('🇯🇵'), 'JP')
   assert.equal(regionToCountryCode('Mars-01'), null)
+  assert.equal(osLogo('Alpine Linux 3.21').id, 'alpine')
 
   const now = Date.UTC(2026, 11, 13, 0, 0, 0)
   const soon = makeNode({
     id: 'soon',
     service_plan: { payment: { cycle: { period: 'monthly', date: 115, offset_ms: 1001 }, price: 9.99, currency: 'USD', auto_renew: true }, traffic: null },
   })
-  const rem = expiryReminders([soon], 7, now)
-  assert.equal(rem.upcoming.length, 1)
+  assert.equal(expiryReminders([soon], 7, now).upcoming.length, 1)
+
+  assert.equal(resolutionForSpan(MAX_SPAN_MS.minute), 60)
+  assert.equal(resolutionForSpan(MAX_SPAN_MS.minute + 1), 3600)
+  assert.deepEqual(makeRange(10_000, 5_000, 20_000), { from_ms: 15_000, to_ms: 20_000 })
 
   const json = exportDeployConfig(configDefaults)
   assert.equal(parseImportedConfig(json).ignored, 0)
   assert.throws(() => parseImportedConfig('{"pingProbes": 99}'))
+  assert.deepEqual(diffLocalOverrides(configDefaults, { showPrice: false, siteName: 'hacked' }), { showPrice: false })
+  const clamped = clampLocalConfig({ ...extractLocalConfig(configDefaults), pingProbes: 99, expiryReminderDays: -5 })
+  assert.equal(clamped.pingProbes, 6)
+  assert.equal(clamped.expiryReminderDays, 0)
 
   const q = createQueue(2)
   let active = 0

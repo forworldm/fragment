@@ -1,0 +1,122 @@
+/* Shared layout & panel primitives for NodeView and its detail/history subcomponents. */
+.detail .sub-grid,
+.detail .charts {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 920px) {
+  .detail .sub-grid,
+  .detail .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail .wide { grid-column: 1 / -1; }
+}
+
+.detail .panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 14px 12px;
+}
+
+.detail .charts > .panel > .chart {
+  margin-top: auto;
+}
+
+.detail .panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.detail .panel h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: normal;
+}
+
+.detail .panel h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: normal;
+}
+
+.detail .table-wrap { overflow-x: auto; }
+.detail .kv-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.detail .kv-table th,
+.detail .kv-table td {
+  padding: 5px 8px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px dashed var(--track);
+  font-weight: normal;
+}
+.detail .kv-table th:first-child,
+.detail .kv-table td:first-child { text-align: left; }
+.detail .kv-table thead th {
+  color: var(--muted);
+  border-bottom: 2px solid var(--ink);
+}
+.detail .kv-table tr.primary td {
+  background: color-mix(in srgb, var(--purple) 10%, var(--panel));
+}
+.detail .cur-mark { color: var(--purple); }
+.detail .rx-text { color: var(--green); }
+.detail .tx-text { color: var(--blue); }
+
+.detail .panel-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
+.detail .btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail .divider {
+  width: 2px;
+  height: 16px;
+  background: var(--track);
+  margin: 0 2px;
+}
+
+.detail .chart-summary,
+.detail .inline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 12px;
+}
+.detail .chart-summary { margin-bottom: 8px; }
+.detail .inline-legend.mb { margin-bottom: 8px; }
+.detail .chart-summary span,
+.detail .inline-legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+.detail .swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+}
+
+.detail .chart-skel { height: 170px; }
+.detail .chart-skel-sm { height: 64px; }
+
+.detail .state-msg {
+  margin: 28px 0;
+  text-align: center;
+}
+.detail .err { color: var(--red); }
