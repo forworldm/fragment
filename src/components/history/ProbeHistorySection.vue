@@ -7,17 +7,22 @@ import {
   fmtMsAxis,
   fmtPct,
   fmtPctAxis,
+  type HistoryAxis,
   type ProbeHistoryResult,
 } from '@/presentation/historyCharts'
+import type { ProbeRequestState } from '@/types/history'
 import { formatLoss, formatMs } from '@/utils/format'
+import HistoryStatusDot from './HistoryStatusDot.vue'
 import ProbeSplitList from './ProbeSplitList.vue'
 
 const props = defineProps<{
   hours: number
+  sharedAxis?: HistoryAxis | null
   totalTargets: number
   previewLimit: number
   activeTargets: readonly string[]
   results: ReadonlyMap<string, ProbeHistoryResult>
+  requests: ReadonlyMap<string, ProbeRequestState>
   hidden: ReadonlySet<string>
 }>()
 
@@ -33,7 +38,7 @@ const showBand = defineModel<boolean>('showBand', { required: true })
 const expanded = defineModel<boolean>('expanded', { required: true })
 
 const merged = computed(() =>
-  buildMergedProbes(props.activeTargets, props.results, props.hidden, showBand.value, props.hours))
+  buildMergedProbes(props.activeTargets, props.results, props.hidden, showBand.value, props.hours, props.requests, props.sharedAxis))
 </script>
 
 <template>
@@ -67,27 +72,27 @@ const merged = computed(() =>
         </div>
       </div>
 
-      <p v-if="merged.allError" class="state-msg err">{{ merged.allError }}</p>
+      <p v-if="merged.allError && !merged.allSkeleton" class="state-msg err">{{ merged.allError }}</p>
 
-      <template v-else-if="view === 'merged'">
+      <template v-if="view === 'merged'">
         <ul class="legend">
           <li v-for="e in merged.entries" :key="e.target">
             <button
               type="button"
               class="probe-btn"
-              :class="{ off: hidden.has(e.target), disabled: e.status !== 'ok' }"
-              :disabled="e.status !== 'ok'"
-              :aria-pressed="e.status === 'ok' && !hidden.has(e.target)"
+              :class="{ off: hidden.has(e.target), disabled: e.skeleton || e.status !== 'ok' }"
+              :disabled="e.skeleton || e.status !== 'ok'"
+              :aria-pressed="!e.skeleton && e.status === 'ok' && !hidden.has(e.target)"
               title="单击显示/隐藏 · 双击只看此线路"
               @click="emit('toggle', e.target)"
               @dblclick.prevent="emit('solo', e.target)"
             >
               <i class="swatch" :style="{ background: `var(${e.color})` }" />
               <span>{{ e.target }}</span>
-              <span v-if="e.status === 'loading'" class="muted">加载中…</span>
-              <span v-else-if="e.status === 'not_found'" class="muted badge-note" title="新目标尚未写入历史库（HTTP 404）">尚无历史</span>
-              <span v-else-if="e.status === 'error'" class="err">{{ e.error }}</span>
-              <span v-else class="muted num">
+              <HistoryStatusDot :status="e.legendStatus" />
+              <span v-if="!e.skeleton && e.status === 'not_found'" class="muted badge-note" title="新目标尚未写入历史库（HTTP 404）">尚无历史</span>
+              <span v-else-if="!e.skeleton && e.status === 'error' && !merged.allError" class="err">{{ e.error }}</span>
+              <span v-else-if="!e.skeleton && e.status === 'ok'" class="muted num">
                 {{ e.avg === null ? '—' : formatMs(e.avg, 1) }}
                 <template v-if="e.avgStd !== null"> · σ{{ e.avgStd.toFixed(1) }}</template>
                 · 丢包 {{ formatLoss(e.avgLoss) }}
@@ -96,8 +101,9 @@ const merged = computed(() =>
           </li>
         </ul>
 
+        <div v-if="merged.showSkeleton" class="skeleton chart-skel" />
         <PixelChart
-          v-if="merged.hasAnyOk && merged.hasAnyObserved"
+          v-else-if="merged.hasAnyChartData"
           v-model:sync-time="syncTime"
           :times="merged.times"
           :domain-from="merged.fromMs"
@@ -115,8 +121,7 @@ const merged = computed(() =>
           :height="210"
           aria-label="多线路探测延迟历史"
         />
-        <div v-else-if="merged.anyLoading" class="skeleton chart-skel" />
-        <p v-else class="state-msg muted">所选时间范围内暂无探测延迟采样。</p>
+        <p v-else-if="!merged.allError" class="state-msg muted">所选时间范围内暂无探测延迟采样。</p>
       </template>
 
       <ProbeSplitList v-else v-model:sync-time="syncTime" :merged="merged" />
@@ -128,13 +133,13 @@ const merged = computed(() =>
       </div>
     </section>
 
-    <section v-if="view === 'merged' && !merged.allError && merged.hasAnyOk" class="box panel">
+    <section v-if="view === 'merged' && !merged.allError && merged.hasAnyOk && !merged.showSkeleton" class="box panel">
       <div class="panel-head">
         <h2><span class="display">LOSS</span> · 丢包率</h2>
         <span class="muted">与 PING 共用线路筛选 · 纵轴固定 0–100% · 全丢包桶延迟为空缺</span>
       </div>
       <PixelChart
-        v-if="merged.hasAnyObserved"
+        v-if="merged.hasAnyChartData"
         v-model:sync-time="syncTime"
         :times="merged.times"
         :domain-from="merged.fromMs"

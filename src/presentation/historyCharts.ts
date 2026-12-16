@@ -13,20 +13,50 @@ import type {
   ResourceHistoryPoint,
   TrafficHistoryData,
 } from '../types/api.ts'
+import type { ProbeRequestState } from '../types/history.ts'
 import { clockFor, tickClock } from '../utils/datetime.ts'
 import { formatMiB, formatWindow, rate } from '../utils/format.ts'
+import {
+  alignPointsToAxis,
+  axisFromEnvelope,
+  isAxisShifted,
+  resolveSharedHistoryAxis,
+  type HistoryAxis,
+  type HistoryAxisCandidate,
+} from './historyAxis.ts'
+import { resolveHistoryStatus, shouldShowSkeleton, type HistoryStatus } from './historyStatus.ts'
 import { SERIES_PALETTE } from './tones.ts'
 
-export interface LoadHistoryItem {
-  periodMs: number
-  env: HistoryEnvelope<LoadHistoryData>
-}
+export { resolveSharedHistoryAxis, type HistoryAxis, type HistoryAxisCandidate }
+
+export interface LoadHistoryItem { periodMs: number, env: HistoryEnvelope<LoadHistoryData> }
 
 export type ProbeHistoryResult =
   | { status: 'loading' }
   | { status: 'ok', env: HistoryEnvelope<ProbeHistoryData> }
   | { status: 'not_found' }
   | { status: 'error', message: string }
+
+export interface LinkedHistorySources {
+  resources: HistoryEnvelope<ResourceHistoryData> | null
+  loads: readonly LoadHistoryItem[] | null
+  probeTargets: readonly string[]
+  probes: ReadonlyMap<string, ProbeHistoryResult>
+}
+
+export function resolveLinkedHistoryAxis(
+  sources: LinkedHistorySources,
+  expectedIntervalSeconds?: number,
+): HistoryAxis | null {
+  return resolveSharedHistoryAxis([
+    sources.resources,
+    ...(sources.loads ?? []).map(item => item.env),
+    ...sources.probeTargets.map((target) => {
+      const result = sources.probes.get(target)
+      return result?.status === 'ok' ? result.env : null
+    }),
+  ], expectedIntervalSeconds)
+}
 
 // ---- Shared chart value/axis formatters ----
 export const fmtPct = (v: number): string => `${Number(v.toFixed(1))}%`
@@ -40,10 +70,7 @@ export const fmtMsAxis = (v: number): string => `${Math.round(v)}ms`
 export const fmtMiB = (v: number): string => formatMiB(v, false)
 export const fmtMiBAxis = (v: number): string => formatMiB(v, true)
 
-export interface SeriesBundle {
-  series: Series[]
-  top: number
-}
+export interface SeriesBundle { series: Series[], top: number }
 
 const finiteMax = (lists: readonly (readonly (number | null)[])[]): number => {
   let max = 0
@@ -55,10 +82,16 @@ const finiteMax = (lists: readonly (readonly (number | null)[])[]): number => {
   return max
 }
 
-export function buildResourceCharts(env: HistoryEnvelope<ResourceHistoryData> | null, hours: number) {
-  const aligned: AlignedSeries<ResourceHistoryPoint> | null = env
-    ? alignTimeSeries(env.data.points, env.data.interval_seconds, env.meta)
+export function buildResourceCharts(env: HistoryEnvelope<ResourceHistoryData> | null, hours: number, sharedAxis?: HistoryAxis | null) {
+  // undefined means standalone; null means the linked group has no valid axis yet.
+  const effectiveAxis = env ? (sharedAxis === undefined ? axisFromEnvelope(env) : sharedAxis) : null
+  const aligned: AlignedSeries<ResourceHistoryPoint> | null = env && effectiveAxis
+    ? alignPointsToAxis(env.data.points, effectiveAxis, env.data.interval_seconds)
     : null
+  const hasChartData = Boolean(
+    env && aligned && effectiveAxis
+    && (aligned.observedCount > 0 || (env.data.points.length > 0 && isAxisShifted(env, effectiveAxis) && aligned.times.length > 0)),
+  )
   const pts = aligned?.points ?? []
   const ticks = aligned ? timeTicks(aligned.fromMs, aligned.toMs, 5) : []
 
@@ -70,6 +103,7 @@ export function buildResourceCharts(env: HistoryEnvelope<ResourceHistoryData> | 
 
   return {
     aligned,
+    hasChartData,
     ticks,
     xFmt: clockFor(hours),
     tickFmt: tickClock(ticks, hours),
@@ -110,15 +144,18 @@ export function buildConnectionChart(pts: readonly (ResourceHistoryPoint | null)
   return { series, top: axisTop(finiteMax(series.map(s => s.values)), 20) }
 }
 
-export function buildLoadChart(items: readonly LoadHistoryItem[], hours: number) {
+export function buildLoadChart(items: readonly LoadHistoryItem[], hours: number, sharedAxis?: HistoryAxis | null) {
   const first = items[0]
   if (!first) return null
-  const baseMeta = first.env.meta
-  const step = first.env.data.interval_seconds
+  const axis = sharedAxis === undefined
+    ? resolveSharedHistoryAxis(items.map(i => i.env)) ?? axisFromEnvelope(first.env)
+    : sharedAxis
+  if (!axis) return null
+  const baseAligned = alignTimeSeries([], axis.intervalSeconds, { from_ms: axis.fromMs, to_ms: axis.toMs })
   let observed = 0
-  let times: number[] = []
+  let times = baseAligned.times
   const series: Series[] = items.map((item, i) => {
-    const aligned = alignTimeSeries(item.env.data.points, step, baseMeta)
+    const aligned = alignPointsToAxis(item.env.data.points, axis, item.env.data.interval_seconds)
     if (!times.length) times = aligned.times
     observed = Math.max(observed, aligned.observedCount)
     return {
@@ -127,13 +164,16 @@ export function buildLoadChart(items: readonly LoadHistoryItem[], hours: number)
       values: aligned.points.map(p => p?.load ?? null),
     }
   })
-  const ticks = timeTicks(baseMeta.from_ms, baseMeta.to_ms, 5)
+  const truncatedFromShifted = items.some(item =>
+    item.env.data.points.length > 0 && isAxisShifted(item.env, axis))
+  const ticks = timeTicks(axis.fromMs, axis.toMs, 5)
   return {
     times,
-    fromMs: baseMeta.from_ms,
-    toMs: baseMeta.to_ms,
-    stepMs: step * 1000,
+    fromMs: axis.fromMs,
+    toMs: axis.toMs,
+    stepMs: axis.intervalSeconds * 1000,
     observed,
+    hasChartData: observed > 0 || (truncatedFromShifted && times.length > 0),
     series,
     top: axisTop(finiteMax(series.map(s => s.values)), 1),
     ticks,
@@ -222,6 +262,17 @@ export interface ProbeChartEntry {
   avgLoss: number | null
   avgStd: number | null
   observed: number
+  /** Keep an empty plot on the shared axis even after every old sample has been clipped. */
+  hasChartData: boolean
+  /** This target would render a skeleton (initial or user-triggered load). */
+  skeleton: boolean
+  /** Split-card header status square (hidden while the card displays a skeleton). */
+  indicator: HistoryStatus
+  /**
+   * Merged-legend status square. Replaces the former inline per-target loading text and, like every
+   * pixel square, is never shown while the chart area itself is a skeleton.
+   */
+  legendStatus: HistoryStatus
 }
 
 export function buildMergedProbes(
@@ -230,35 +281,43 @@ export function buildMergedProbes(
   hidden: ReadonlySet<string>,
   showBand: boolean,
   hours: number,
+  requests: ReadonlyMap<string, ProbeRequestState> = new Map(),
+  sharedAxis?: HistoryAxis | null,
 ) {
-  const firstOk = targets
+  const successful = targets
     .map(t => results.get(t))
-    .find((r): r is { status: 'ok', env: HistoryEnvelope<ProbeHistoryData> } => r?.status === 'ok')
-  const meta = firstOk?.env.meta ?? null
-  const stepSec = firstOk?.env.data.interval_seconds ?? resolutionForSpan(hours * HOUR_MS)
-  const baseAligned = meta ? alignTimeSeries([], stepSec, meta) : null
+    .filter((r): r is { status: 'ok', env: HistoryEnvelope<ProbeHistoryData> } => r?.status === 'ok')
+  const fallbackOk = successful[0]
+  const axis = sharedAxis === undefined
+    ? (fallbackOk ? resolveSharedHistoryAxis(successful.map(r => r.env)) ?? axisFromEnvelope(fallbackOk.env) : null)
+    : sharedAxis
+  const stepSec = axis?.intervalSeconds ?? resolutionForSpan(hours * HOUR_MS)
+  const baseAligned = axis ? alignTimeSeries([], stepSec, { from_ms: axis.fromMs, to_ms: axis.toMs }) : null
 
   const entries: ProbeChartEntry[] = targets.map((target, i) => {
     const color = SERIES_PALETTE[i % SERIES_PALETTE.length]!
     const res = results.get(target) ?? { status: 'loading' as const }
-    if (res.status !== 'ok' || !meta) {
+    const req = requests.get(target) ?? { loading: res.status === 'loading', silent: false, refreshFailed: false }
+    const taskState = {
+      hasData: res.status === 'ok' || res.status === 'not_found',
+      loading: req.loading,
+      silent: req.silent,
+      hasError: res.status === 'error',
+      refreshFailed: req.refreshFailed,
+    }
+    const skeleton = shouldShowSkeleton(taskState)
+    const indicator = resolveHistoryStatus(taskState)
+
+    if (res.status !== 'ok' || !axis) {
       return {
-        target,
-        color,
-        status: res.status,
-        error: res.status === 'error' ? res.message : '',
-        values: [],
-        min: [],
-        max: [],
-        notes: [],
-        lossValues: [],
-        avg: null,
-        avgLoss: null,
-        avgStd: null,
-        observed: 0,
+        target, color, status: res.status, error: res.status === 'error' ? res.message : '',
+        values: [], min: [], max: [], notes: [], lossValues: [],
+        avg: null, avgLoss: null, avgStd: null, observed: 0, hasChartData: false,
+        skeleton, indicator, legendStatus: indicator,
       }
     }
-    const aligned = alignTimeSeries(res.env.data.points, stepSec, meta)
+
+    const aligned = alignPointsToAxis(res.env.data.points, axis, res.env.data.interval_seconds)
     const values = aligned.points.map(p => p?.latency_ms ?? null)
     const min = aligned.points.map(p => p?.min_latency_ms ?? null)
     const max = aligned.points.map(p => p?.max_latency_ms ?? null)
@@ -284,29 +343,31 @@ export function buildMergedProbes(
       .map(p => p?.latency_variance_ms2)
       .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0)
       .map(Math.sqrt)
+    const hasChartData = aligned.observedCount > 0
+      || (res.env.data.points.length > 0 && isAxisShifted(res.env, axis) && aligned.times.length > 0)
+
     return {
-      target,
-      color,
-      status: 'ok',
-      error: '',
-      values,
-      min,
-      max,
-      notes,
-      lossValues,
+      target, color, status: 'ok', error: '', values, min, max, notes, lossValues,
       avg: okLat.length ? okLat.reduce((a, b) => a + b, 0) / okLat.length : null,
       avgLoss: okLoss.length ? okLoss.reduce((a, b) => a + b, 0) / okLoss.length : null,
       avgStd: okStd.length ? okStd.reduce((a, b) => a + b, 0) / okStd.length : null,
-      observed: aligned.observedCount,
+      observed: aligned.observedCount, hasChartData,
+      skeleton, indicator, legendStatus: indicator,
     }
   })
 
-  const shown = entries.filter(e => e.status === 'ok' && !hidden.has(e.target))
+  const shown = entries.filter(e => e.status === 'ok' && !e.skeleton && !hidden.has(e.target))
   const bands: ChartBand[] = showBand ? shown.map(e => ({ min: e.min, max: e.max, color: e.color })) : []
   const maxLat = finiteMax(shown.flatMap(e => (showBand ? [e.values, e.max] : [e.values])))
-  const ticks = meta ? timeTicks(meta.from_ms, meta.to_ms, 5) : []
+  const ticks = axis ? timeTicks(axis.fromMs, axis.toMs, 5) : []
   const latencySeries: Series[] = shown.map(e => ({ name: e.target, color: e.color, values: e.values, notes: e.notes }))
   const lossSeries: Series[] = shown.map(e => ({ name: e.target, color: e.color, values: e.lossValues }))
+  const hasAnyOk = Boolean(fallbackOk)
+  const initialLoading = entries.some(e => e.status === 'loading')
+  const allSkeleton = entries.length > 0 && entries.every(e => e.skeleton)
+  const showSkeleton = allSkeleton || (!hasAnyOk && initialLoading)
+  // A target without a result yet keeps a loading square in its legend entry, but never next to a skeleton.
+  for (const e of entries) e.legendStatus = showSkeleton ? null : e.skeleton ? 'loading' : e.indicator
 
   return {
     entries,
@@ -315,16 +376,18 @@ export function buildMergedProbes(
     latencySeries,
     lossSeries,
     times: baseAligned?.times ?? [],
-    fromMs: meta?.from_ms ?? 0,
-    toMs: meta?.to_ms ?? 1,
+    fromMs: axis?.fromMs ?? 0,
+    toMs: axis?.toMs ?? 1,
     stepMs: stepSec * 1000,
     top: axisTop(maxLat, 50),
     ticks,
     xFmt: clockFor(hours),
     tickFmt: tickClock(ticks, hours),
-    hasAnyOk: Boolean(firstOk),
-    hasAnyObserved: entries.some(e => e.observed > 0),
-    anyLoading: entries.some(e => e.status === 'loading'),
+    hasAnyOk,
+    hasAnyChartData: hasAnyOk && entries.some(e => !e.skeleton && e.hasChartData),
+    initialLoading,
+    allSkeleton,
+    showSkeleton,
     allError: entries.length > 0 && entries.every(e => e.status === 'error') ? entries[0]!.error : '',
   }
 }

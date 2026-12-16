@@ -9,6 +9,7 @@ import {
   type MergedProbesView,
 } from '@/presentation/historyCharts'
 import { formatLoss, formatMs } from '@/utils/format'
+import HistoryStatusDot from './HistoryStatusDot.vue'
 
 defineProps<{
   merged: MergedProbesView
@@ -21,15 +22,17 @@ const syncTime = defineModel<number | null>('syncTime', { required: true })
   <div class="split-probes">
     <article v-for="e in merged.entries" :key="e.target" class="split-card">
       <header class="panel-head">
-        <h3><i class="swatch" :style="{ background: `var(${e.color})` }" />{{ e.target }}</h3>
-        <span v-if="e.status === 'ok'" class="muted num">
+        <h3><i class="swatch" :style="{ background: `var(${e.color})` }" />{{ e.target }}<HistoryStatusDot :status="e.indicator" /></h3>
+        <span v-if="!e.skeleton && e.status === 'ok'" class="muted num">
           均值 {{ e.avg === null ? '—' : formatMs(e.avg, 1) }} · σ {{ e.avgStd === null ? '—' : `${e.avgStd.toFixed(1)}ms` }} · 丢包 {{ formatLoss(e.avgLoss) }}
         </span>
       </header>
-      <div v-if="e.status === 'loading'" class="skeleton chart-skel-sm" />
+      <div v-if="e.skeleton" class="skeleton chart-skel-sm" />
       <p v-else-if="e.status === 'not_found'" class="state-msg muted">新探测目标尚未写入历史库（HTTP 404）。</p>
-      <p v-else-if="e.status === 'error'" class="state-msg err">{{ e.error }}</p>
-      <p v-else-if="!e.observed" class="state-msg muted">该时段暂无采样。</p>
+      <template v-else-if="e.status === 'error'">
+        <p v-if="!merged.allError" class="state-msg err">{{ e.error }}</p>
+      </template>
+      <p v-else-if="!e.hasChartData" class="state-msg muted">该时段暂无采样。</p>
       <template v-else>
         <PixelChart
           v-model:sync-time="syncTime"

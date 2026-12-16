@@ -65,6 +65,7 @@ const emit = defineEmits<{
 const plot = ref<HTMLDivElement>()
 const canvas = ref<HTMLCanvasElement>()
 const size = shallowRef({ w: 0, h: 0 })
+// Store the inspected time so a refreshed bucket array does not move the cursor to another sample.
 const localHover = ref<number | null>(null)
 
 const domain = computed(() => resolveChartDomain(props.times, props.domainFrom, props.domainTo, props.stepMs))
@@ -113,8 +114,10 @@ watch(
 
 const activeIndex = computed<number | null>(() => {
   if (!props.times.length) return null
-  if (localHover.value !== null && localHover.value < props.times.length) return localHover.value
   const { from, to } = domain.value
+  if (localHover.value !== null && localHover.value >= from && localHover.value <= to) {
+    return nearestTimeIndex(props.times, localHover.value)
+  }
   if (props.syncTime !== null && props.syncTime !== undefined && props.syncTime >= from && props.syncTime <= to) {
     return nearestTimeIndex(props.times, props.syncTime)
   }
@@ -128,7 +131,7 @@ function onMove(e: PointerEvent) {
   const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))
   const { from, to } = domain.value
   const idx = nearestTimeIndex(props.times, from + f * (to - from))
-  localHover.value = idx
+  localHover.value = props.times[idx] ?? null
   emit('update:syncTime', props.times[idx] ?? null)
 }
 
@@ -145,7 +148,7 @@ function onKeyDown(e: KeyboardEvent) {
   const step = e.shiftKey ? 5 : 1
   const cur = activeIndex.value ?? (e.key === 'ArrowLeft' ? props.times.length - 1 : 0)
   const next = Math.max(0, Math.min(props.times.length - 1, cur + (e.key === 'ArrowLeft' ? -step : step)))
-  localHover.value = next
+  localHover.value = props.times[next] ?? null
   emit('update:syncTime', props.times[next] ?? null)
 }
 
@@ -157,7 +160,7 @@ const hoverX = computed(() => {
 const yLabels = computed(() => buildYLabels(props.top, props.yFormat ?? props.format))
 const widestY = computed(() => widestYLabel(yLabels.value))
 const xLabels = computed(() => buildXLabels(props.ticks, domain.value.from, domain.value.to, props.tickFormat ?? props.xFormat))
-const isDirectHover = computed(() => localHover.value !== null)
+const isDirectHover = computed(() => localHover.value !== null && localHover.value >= domain.value.from && localHover.value <= domain.value.to)
 </script>
 
 <template>

@@ -9,16 +9,20 @@ import {
   fmtMiB,
   fmtMiBAxis,
 } from '@/presentation/historyCharts'
+import type { HistoryStatus } from '@/presentation/historyStatus'
 import type { DailyTrafficData, HistoryEnvelope, TrafficHistoryData } from '@/types/api'
 import { utcDayLabel, utcDayTick } from '@/utils/datetime'
 import { formatMiB, formatTzOffset } from '@/utils/format'
+import HistoryStatusDot from './HistoryStatusDot.vue'
 
 const props = defineProps<{
   trafficData: HistoryEnvelope<TrafficHistoryData> | null
-  trafficLoading: boolean
+  trafficSkeleton: boolean
+  trafficStatus: HistoryStatus
   trafficError: string
   dailyData: HistoryEnvelope<DailyTrafficData> | null
-  dailyLoading: boolean
+  dailySkeleton: boolean
+  dailyStatus: HistoryStatus
   dailyError: string
   timezoneOffsetMs: number | null | undefined
 }>()
@@ -36,8 +40,9 @@ const dailyChart = computed(() => buildDailyTrafficChart(props.dailyData, dailyM
   <div class="charts">
     <section class="box panel">
       <div class="panel-head">
-        <div>
+        <div class="panel-title">
           <h2><span class="display">TRAFFIC</span> · 流量趋势（3 分钟）</h2>
+          <HistoryStatusDot :status="trafficStatus" />
         </div>
         <div class="btn-row">
           <button
@@ -54,13 +59,13 @@ const dailyChart = computed(() => buildDailyTrafficChart(props.dailyData, dailyM
           <button class="btn sm" type="button" :aria-pressed="trafficMode === 'cum'" @click="trafficMode = 'cum'">累计</button>
         </div>
       </div>
-      <div v-if="trafficChart && trafficChart.aligned.observedCount > 0" class="chart-summary num muted">
+      <div v-if="!trafficSkeleton && trafficChart && trafficChart.aligned.observedCount > 0" class="chart-summary num muted">
         <span><i class="swatch" style="background: var(--green)" />接收 {{ formatMiB(trafficChart.sumRx) }}</span>
         <span><i class="swatch" style="background: var(--blue)" />发送 {{ formatMiB(trafficChart.sumTx) }}</span>
         <span>合计 {{ formatMiB(trafficChart.sumRx + trafficChart.sumTx) }}</span>
         <span>有效桶 {{ trafficChart.aligned.observedCount }}/{{ trafficChart.aligned.times.length }}</span>
       </div>
-      <div v-if="trafficLoading && !trafficData" class="skeleton chart-skel" />
+      <div v-if="trafficSkeleton" class="skeleton chart-skel" />
       <p v-else-if="trafficError" class="state-msg err">{{ trafficError }}</p>
       <PixelChart
         v-else-if="trafficChart && trafficChart.aligned.observedCount > 0"
@@ -87,7 +92,10 @@ const dailyChart = computed(() => buildDailyTrafficChart(props.dailyData, dailyM
 
     <section class="box panel">
       <div class="panel-head">
-        <h2><span class="display">DAILY</span> · 每日流量</h2>
+        <div class="panel-title">
+          <h2><span class="display">DAILY</span> · 每日流量</h2>
+          <HistoryStatusDot :status="dailyStatus" />
+        </div>
         <div class="btn-row">
           <button
             v-for="r in DAILY_TRAFFIC_RANGES"
@@ -103,13 +111,13 @@ const dailyChart = computed(() => buildDailyTrafficChart(props.dailyData, dailyM
           <button class="btn sm" type="button" :aria-pressed="dailyMode === 'cum'" @click="dailyMode = 'cum'">累计</button>
         </div>
       </div>
-      <div v-if="dailyChart && dailyChart.aligned.observedCount > 0" class="chart-summary num muted">
+      <div v-if="!dailySkeleton && dailyChart && dailyChart.aligned.observedCount > 0" class="chart-summary num muted">
         <span><i class="swatch" style="background: var(--green)" />接收 {{ formatMiB(dailyChart.sumRx) }}</span>
         <span><i class="swatch" style="background: var(--blue)" />发送 {{ formatMiB(dailyChart.sumTx) }}</span>
         <span>合计 {{ formatMiB(dailyChart.sumRx + dailyChart.sumTx) }}</span>
         <span>有记录 {{ dailyChart.aligned.observedCount }}/{{ dailyChart.aligned.times.length }} 天</span>
       </div>
-      <div v-if="dailyLoading && !dailyData" class="skeleton chart-skel" />
+      <div v-if="dailySkeleton" class="skeleton chart-skel" />
       <p v-else-if="dailyError" class="state-msg err">{{ dailyError }}</p>
       <PixelChart
         v-else-if="dailyChart && dailyChart.aligned.observedCount > 0"

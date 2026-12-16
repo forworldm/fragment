@@ -18,6 +18,7 @@ import { resolutionForSpan, RESOURCE_RANGES } from '@/config/history'
 import type { HistorySectionTab } from '@/config/historyPreferences'
 import { normalizeProbeLimit, probeTargets } from '@/domain/probes'
 import { loadList } from '@/domain/resources'
+import { resolveLinkedHistoryAxis } from '@/presentation/historyCharts'
 import { resolutionStepLabel } from '@/presentation/labels'
 import { useConfigStore } from '@/stores/config'
 import { useHistoryPreferencesStore } from '@/stores/historyPreferences'
@@ -66,16 +67,17 @@ const {
   ranges: { resHours, trafficHours, dailyHours, availDays },
 })
 
-const { data: availData, loading: availLoading, error: availError } = availability
-const { data: trafficData, loading: trafficLoading, error: trafficError } = traffic
-const { data: dailyData, loading: dailyLoading, error: dailyError } = dailyTraffic
-const { resData, resLoading, resError, loadData, loadLoading, loadError } = resources
+const { data: availData, skeleton: availSkeleton, status: availStatus, error: availError } = availability
+const { data: trafficData, skeleton: trafficSkeleton, status: trafficStatus, error: trafficError } = traffic
+const { data: dailyData, skeleton: dailySkeleton, status: dailyStatus, error: dailyError } = dailyTraffic
+const { resData, resSkeleton, resStatus, resError, loadData, loadSkeleton, loadStatus, loadError } = resources
 const {
   expanded: expandProbeHistory,
   hidden: hiddenProbes,
   results: probeResults,
+  requests: probeRequests,
   activeTargets,
-  anyLoading: probesLoading,
+  showLoading: probesLoading,
 } = probes
 
 const showSection = (name: Exclude<HistorySectionTab, 'all'>) => section.value === 'all' || section.value === name
@@ -83,7 +85,16 @@ const expandLiveProbes = ref(false)
 
 watch(nodeId, () => { expandLiveProbes.value = false })
 
-const resStepLabel = computed(() => resolutionStepLabel(resolutionForSpan(resHours.value * HOUR_MS)))
+const resStep = computed(() => resolutionForSpan(resHours.value * HOUR_MS))
+const resStepLabel = computed(() => resolutionStepLabel(resStep.value))
+
+// Keep every chart sharing `syncTime` (resources, load, probes) on the newest available data axis.
+const sharedAxis = computed(() => resolveLinkedHistoryAxis({
+  resources: resData.value,
+  loads: loadData.value,
+  probeTargets: activeTargets.value,
+  probes: probeResults.value,
+}, resStep.value))
 </script>
 
 <template>
@@ -131,7 +142,8 @@ const resStepLabel = computed(() => resolutionStepLabel(resolutionForSpan(resHou
         v-if="showSection('availability')"
         v-model:days="availDays"
         :data="availData"
-        :loading="availLoading"
+        :skeleton="availSkeleton"
+        :status="availStatus"
         :error="availError"
       />
 
@@ -142,10 +154,12 @@ const resStepLabel = computed(() => resolutionStepLabel(resolutionForSpan(resHou
         v-model:traffic-mode="trafficMode"
         v-model:daily-mode="dailyMode"
         :traffic-data="trafficData"
-        :traffic-loading="trafficLoading"
+        :traffic-skeleton="trafficSkeleton"
+        :traffic-status="trafficStatus"
         :traffic-error="trafficError"
         :daily-data="dailyData"
-        :daily-loading="dailyLoading"
+        :daily-skeleton="dailySkeleton"
+        :daily-status="dailyStatus"
         :daily-error="dailyError"
         :timezone-offset-ms="node.metadata?.timezone_offset_ms"
       />
@@ -161,7 +175,7 @@ const resStepLabel = computed(() => resolutionStepLabel(resolutionForSpan(resHou
           @click="resHours = r.hours"
         >{{ r.label }}</button>
         <span class="muted">{{ resStepLabel }} · 最长 60 天 · 悬停联动游标</span>
-        <span v-if="resLoading || loadLoading || probesLoading" class="muted display">LOADING…</span>
+        <span v-if="resSkeleton || loadSkeleton || probesLoading" class="muted display">LOADING…</span>
       </div>
 
       <ResourceHistorySection
@@ -169,12 +183,15 @@ const resStepLabel = computed(() => resolutionStepLabel(resolutionForSpan(resHou
         v-model:sync-time="syncTime"
         v-model:conn-split="connSplit"
         :hours="resHours"
+        :shared-axis="sharedAxis"
         :res-data="resData"
-        :res-loading="resLoading"
+        :res-skeleton="resSkeleton"
+        :res-status="resStatus"
         :res-error="resError"
         :has-load-windows="loadPeriods.length > 0"
         :load-data="loadData"
-        :load-loading="loadLoading"
+        :load-skeleton="loadSkeleton"
+        :load-status="loadStatus"
         :load-error="loadError"
       />
 
@@ -185,10 +202,12 @@ const resStepLabel = computed(() => resolutionStepLabel(resolutionForSpan(resHou
         v-model:show-band="showProbeBand"
         v-model:expanded="expandProbeHistory"
         :hours="resHours"
+        :shared-axis="sharedAxis"
         :total-targets="allTargets.length"
         :preview-limit="probePreviewLimit"
         :active-targets="activeTargets"
         :results="probeResults"
+        :requests="probeRequests"
         :hidden="hiddenProbes"
         @toggle="probes.toggleTarget"
         @solo="probes.soloTarget"

@@ -11,42 +11,54 @@ import {
   fmtPctAxis,
   fmtRate,
   fmtRateAxis,
+  type HistoryAxis,
   type LoadHistoryItem,
 } from '@/presentation/historyCharts'
+import type { HistoryStatus } from '@/presentation/historyStatus'
 import type { HistoryEnvelope, ResourceHistoryData } from '@/types/api'
+import HistoryStatusDot from './HistoryStatusDot.vue'
 
 const props = defineProps<{
   hours: number
+  sharedAxis?: HistoryAxis | null
   resData: HistoryEnvelope<ResourceHistoryData> | null
-  resLoading: boolean
+  resSkeleton: boolean
+  resStatus: HistoryStatus
   resError: string
   hasLoadWindows: boolean
-  loadData: readonly LoadHistoryItem[]
-  loadLoading: boolean
+  loadData: readonly LoadHistoryItem[] | null
+  loadSkeleton: boolean
+  loadStatus: HistoryStatus
   loadError: string
 }>()
 
 const syncTime = defineModel<number | null>('syncTime', { required: true })
 const connSplit = defineModel<boolean>('connSplit', { required: true })
 
-const charts = computed(() => buildResourceCharts(props.resData, props.hours))
+const charts = computed(() => buildResourceCharts(props.resData, props.hours, props.sharedAxis))
 const connChart = computed(() => buildConnectionChart(charts.value.aligned?.points ?? [], connSplit.value))
-const loadChart = computed(() => buildLoadChart(props.loadData, props.hours))
-const hasRes = computed(() => Boolean(charts.value.aligned && charts.value.aligned.observedCount > 0))
+const loadChart = computed(() => buildLoadChart(props.loadData ?? [], props.hours, props.sharedAxis))
+const hasRes = computed(() => charts.value.hasChartData)
 </script>
 
 <template>
-  <section v-if="resError" class="box panel">
-    <h2 class="display">RESOURCES</h2>
-    <p class="state-msg err">{{ resError }}</p>
-  </section>
-  <div v-else-if="resLoading && !charts.aligned" class="charts">
+  <div v-if="resSkeleton" class="charts">
     <div v-for="i in 4" :key="i" class="box skeleton chart-skel" />
   </div>
+  <section v-else-if="resError" class="box panel">
+    <div class="panel-title">
+      <h2 class="display">RESOURCES</h2>
+      <HistoryStatusDot :status="resStatus" />
+    </div>
+    <p class="state-msg err">{{ resError }}</p>
+  </section>
   <div v-else class="charts">
     <template v-if="hasRes && charts.aligned">
       <section class="box panel">
-        <div class="panel-head"><h2 class="display">CPU</h2><span class="muted">加权平均 %</span></div>
+        <div class="panel-head">
+          <div class="panel-title"><h2 class="display">CPU</h2><HistoryStatusDot :status="resStatus" /></div>
+          <span class="muted">加权平均 %</span>
+        </div>
         <PixelChart
           v-model:sync-time="syncTime"
           :times="charts.aligned.times" :domain-from="charts.aligned.fromMs" :domain-to="charts.aligned.toMs" :step-ms="charts.aligned.stepMs"
@@ -56,7 +68,10 @@ const hasRes = computed(() => Boolean(charts.value.aligned && charts.value.align
       </section>
 
       <section class="box panel">
-        <div class="panel-head"><h2 class="display">MEMORY</h2><span class="muted">使用率 %</span></div>
+        <div class="panel-head">
+          <div class="panel-title"><h2 class="display">MEMORY</h2><HistoryStatusDot :status="resStatus" /></div>
+          <span class="muted">使用率 %</span>
+        </div>
         <PixelChart
           v-model:sync-time="syncTime"
           :times="charts.aligned.times" :domain-from="charts.aligned.fromMs" :domain-to="charts.aligned.toMs" :step-ms="charts.aligned.stepMs"
@@ -66,7 +81,10 @@ const hasRes = computed(() => Boolean(charts.value.aligned && charts.value.align
       </section>
 
       <section class="box panel">
-        <div class="panel-head"><h2 class="display">DISK</h2><span class="muted">使用率 %</span></div>
+        <div class="panel-head">
+          <div class="panel-title"><h2 class="display">DISK</h2><HistoryStatusDot :status="resStatus" /></div>
+          <span class="muted">使用率 %</span>
+        </div>
         <PixelChart
           v-model:sync-time="syncTime"
           :times="charts.aligned.times" :domain-from="charts.aligned.fromMs" :domain-to="charts.aligned.toMs" :step-ms="charts.aligned.stepMs"
@@ -76,35 +94,38 @@ const hasRes = computed(() => Boolean(charts.value.aligned && charts.value.align
       </section>
     </template>
     <section v-else class="box panel wide">
-      <h2 class="display">RESOURCES</h2>
+      <div class="panel-title">
+        <h2 class="display">RESOURCES</h2>
+        <HistoryStatusDot :status="resStatus" />
+      </div>
       <p class="state-msg muted">该时间范围内暂无已结束的资源历史采样。</p>
     </section>
 
     <!-- Load average history (dynamic window_ms from snapshot) -->
     <section class="box panel" :class="{ wide: !hasRes }">
       <div class="panel-head">
-        <h2 class="display">LOAD</h2>
-        <div v-if="loadChart" class="inline-legend muted">
+        <div class="panel-title"><h2 class="display">LOAD</h2><HistoryStatusDot :status="loadStatus" /></div>
+        <div v-if="!loadSkeleton && loadChart" class="inline-legend muted">
           <span v-for="s in loadChart.series" :key="s.name"><i class="swatch" :style="{ background: `var(${s.color})` }" />{{ s.name }}</span>
         </div>
       </div>
       <p v-if="!hasLoadWindows" class="state-msg muted">该节点快照未上报负载窗口（status.resources.load 为空）。</p>
+      <div v-else-if="loadSkeleton" class="skeleton chart-skel" />
       <p v-else-if="loadError" class="state-msg err">{{ loadError }}</p>
       <PixelChart
-        v-else-if="loadChart && loadChart.observed > 0"
+        v-else-if="loadChart && loadChart.hasChartData"
         v-model:sync-time="syncTime"
         :times="loadChart.times" :domain-from="loadChart.fromMs" :domain-to="loadChart.toMs" :step-ms="loadChart.stepMs"
         :series="loadChart.series" :top="loadChart.top" :format="fmtLoad"
         :x-format="charts.xFmt" :tick-format="loadChart.tickFmt" :ticks="loadChart.ticks" :fill="false" aria-label="系统平均负载历史"
       />
-      <div v-else-if="loadLoading" class="skeleton chart-skel" />
       <p v-else class="state-msg muted">该时间范围内暂无匹配的负载历史记录。</p>
     </section>
 
     <template v-if="hasRes && charts.aligned">
       <section class="box panel wide">
         <div class="panel-head">
-          <h2 class="display">NETWORK</h2>
+          <div class="panel-title"><h2 class="display">NETWORK</h2><HistoryStatusDot :status="resStatus" /></div>
           <div class="inline-legend muted">
             <span><i class="swatch" style="background: var(--green)" />接收 RX</span>
             <span><i class="swatch" style="background: var(--blue)" />发送 TX</span>
@@ -120,7 +141,7 @@ const hasRes = computed(() => Boolean(charts.value.aligned && charts.value.align
 
       <section class="box panel">
         <div class="panel-head">
-          <h2 class="display">CONNECTIONS</h2>
+          <div class="panel-title"><h2 class="display">CONNECTIONS</h2><HistoryStatusDot :status="resStatus" /></div>
           <div class="btn-row">
             <button class="btn sm" type="button" :aria-pressed="!connSplit" @click="connSplit = false">合并</button>
             <button class="btn sm" type="button" :aria-pressed="connSplit" @click="connSplit = true">分栈 v4/v6</button>
@@ -139,7 +160,7 @@ const hasRes = computed(() => Boolean(charts.value.aligned && charts.value.align
 
       <section class="box panel">
         <div class="panel-head">
-          <h2 class="display">TASKS</h2>
+          <div class="panel-title"><h2 class="display">TASKS</h2><HistoryStatusDot :status="resStatus" /></div>
           <div class="inline-legend muted">
             <span><i class="swatch" style="background: var(--yellow)" />进程</span>
             <span><i class="swatch" style="background: var(--purple)" />线程</span>

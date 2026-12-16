@@ -10,6 +10,7 @@ import type {
   HistoryEnvelope,
   TrafficHistoryData,
 } from '../types/api.ts'
+import type { HistoryLoadOptions } from '../types/history.ts'
 import { useAbortableTask } from './useAbortableTask.ts'
 import { useProbeHistory } from './useProbeHistory.ts'
 import { useResourceHistory } from './useResourceHistory.ts'
@@ -31,8 +32,8 @@ export interface UseNodeHistoryOptions {
 
 /**
  * Coordinates all 6 Bling history endpoints for the node detail page:
- * loading for the caller-owned range refs, linked crosshair timestamp, 60s refresh timer,
- * `visibilitychange` abort/reload, and cleanup on route switch / unmount.
+ * initial/user-triggered loads (skeleton), silent 60s refresh timer and `visibilitychange` resume
+ * (pixel status squares, keeping existing data on screen), linked crosshair timestamp, and cleanup.
  */
 export function useNodeHistory({ nodeId, loadPeriods, allTargets, probePreviewLimit, ranges }: UseNodeHistoryOptions) {
   const configStore = useConfigStore()
@@ -47,27 +48,37 @@ export function useNodeHistory({ nodeId, loadPeriods, allTargets, probePreviewLi
   const resources = useResourceHistory(client, nodeId, resHours, loadPeriods)
   const probes = useProbeHistory(client, nodeId, resHours, allTargets, probePreviewLimit)
 
-  const loadAvailability = () => availability.run((signal) => {
-    const range = makeRange(availDays.value * DAY_MS, MAX_SPAN_MS.availability)
+  const loadAvailability = (options?: HistoryLoadOptions) => availability.run((signal) => {
+    const range = makeRange(availDays.value * DAY_MS, MAX_SPAN_MS.availability, options?.nowMs)
     return client.availability(nodeId.value, range.from_ms, range.to_ms, signal)
-  })
+  }, `${nodeId.value}|${availDays.value}`, options)
 
-  const loadTraffic = () => traffic.run((signal) => {
-    const range = makeRange(trafficHours.value * HOUR_MS, MAX_SPAN_MS.traffic)
+  const loadTraffic = (options?: HistoryLoadOptions) => traffic.run((signal) => {
+    const range = makeRange(trafficHours.value * HOUR_MS, MAX_SPAN_MS.traffic, options?.nowMs)
     return client.traffic(nodeId.value, range.from_ms, range.to_ms, signal)
-  })
+  }, `${nodeId.value}|${trafficHours.value}`, options)
 
-  const loadDailyTraffic = () => dailyTraffic.run((signal) => {
-    const range = makeRange(dailyHours.value * HOUR_MS, MAX_SPAN_MS.trafficDays)
+  const loadDailyTraffic = (options?: HistoryLoadOptions) => dailyTraffic.run((signal) => {
+    const range = makeRange(dailyHours.value * HOUR_MS, MAX_SPAN_MS.trafficDays, options?.nowMs)
     return client.dailyTraffic(nodeId.value, range.from_ms, range.to_ms, signal)
-  })
+  }, `${nodeId.value}|${dailyHours.value}`, options)
 
+  const loadPeriodsKey = computed(() => loadPeriods.value.join(','))
+
+  function runAll(silent: boolean): void {
+    const nowMs = Date.now()
+    if (!silent) syncTime.value = null
+    const options: HistoryLoadOptions = { silent, nowMs }
+    void loadAvailability(options)
+    void loadTraffic(options)
+    void loadDailyTraffic(options)
+    void resources.load(options)
+    void probes.load(options)
+  }
+
+  /** Explicit user-triggered or initial reload (always non-silent, safe to bind directly to `@click`). */
   function reloadAll(): void {
-    void loadAvailability()
-    void loadTraffic()
-    void loadDailyTraffic()
-    void resources.load()
-    void probes.load()
+    runAll(false)
   }
 
   function abortAll(): void {
@@ -78,27 +89,34 @@ export function useNodeHistory({ nodeId, loadPeriods, allTargets, probePreviewLi
     probes.abort()
   }
 
-  const loadPeriodsKey = computed(() => loadPeriods.value.join(','))
-
   watch(nodeId, () => {
     probes.reset()
-    syncTime.value = null
     reloadAll()
   }, { immediate: true })
 
   watch(availDays, () => { void loadAvailability() })
   watch(trafficHours, () => { void loadTraffic() })
   watch(dailyHours, () => { void loadDailyTraffic() })
-  watch([resHours, loadPeriodsKey], () => { void resources.load() })
-  watch([resHours, probes.targetsKey], () => { void probes.load() })
+  watch(
+    [nodeId, resHours, loadPeriodsKey, probes.targetsKey],
+    ([id, hours, periods, targets], [previousId, previousHours, previousPeriods, previousTargets]) => {
+      // The node watcher has already requested all endpoints with the current ranges and lists.
+      if (id !== previousId) return
+      const rangeChanged = hours !== previousHours
+      const nowMs = Date.now()
+      if (rangeChanged) syncTime.value = null
+      if (rangeChanged || periods !== previousPeriods) void resources.load({ silent: !rangeChanged, nowMs })
+      if (rangeChanged || targets !== previousTargets) void probes.load({ silent: !rangeChanged, nowMs })
+    },
+  )
 
   const timer = setInterval(() => {
-    if (!isDocumentHidden()) reloadAll()
+    if (!isDocumentHidden()) runAll(true)
   }, HISTORY_REFRESH_MS)
 
   const stopVisibility = observeVisibility((hidden) => {
     if (hidden) abortAll()
-    else reloadAll()
+    else runAll(true)
   })
 
   onBeforeUnmount(() => {

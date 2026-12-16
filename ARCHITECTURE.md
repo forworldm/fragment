@@ -70,7 +70,7 @@ src/
 │   ├── common/             通用片段（Notice / GroupTabs / NodeTags）
 │   ├── home/               首页组件（SummaryPanel / ExpiryReminder / RuntimeMilestones / HomeToolbar / NodeCard / NodeTable / PingRows）
 │   ├── detail/             详情实时区（NodeHero / NodeTrafficBreakdown / NodeSocketsPanel / NodeLiveProbes）
-│   ├── history/            详情历史区（HistorySectionTabs / AvailabilitySection / TrafficHistorySection / ResourceHistorySection / ProbeHistorySection / ProbeSplitList）
+│   ├── history/            详情历史区（HistorySectionTabs / AvailabilitySection / TrafficHistorySection / ResourceHistorySection / ProbeHistorySection / ProbeSplitList / HistoryStatusDot）
 │   └── layout/             应用外壳组件（AppHeader / ThemeSettingsModal）
 ├── views/                  [L5] 路由级容器页（HomeView / NodeView，连接 stores/composables 与组件）
 ├── app/                    [L6] 应用装配（App.vue / bootstrap.ts / router.ts）
@@ -123,17 +123,19 @@ src/
 | L2 | `presentation/labels.ts` | 领域编码 → 中文徽章/标签/Tooltip/传输状态/周期/口径/可用率文案 | Vue、DOM、IO |
 | L2 | `presentation/tones.ts` | 延迟/丢包/额度/标签/Sparkline 语义等级 → CSS 变量色值与像素条高度 | Vue、DOM |
 | L2 | `presentation/nodeDetail.ts` | 详情页 CPU 分段图例与节点信息 `facts` 列表构建 | Vue、IO |
+| L2 | `presentation/historyAxis.ts` | 游标联动历史图表的共享最新坐标轴解析、偏移判定与越界采样截断 | Vue、IO、`services/` |
 | L2 | `presentation/historyCharts.ts` | 6 类历史图表序列、范围带、汇总、坐标格式化器及探测合并/单线视图模型构建 | Vue、IO、`services/` |
+| L2 | `presentation/historyStatus.ts` | 历史静默刷新状态判定（骨架屏 / 像素状态块 / 无障碍不可见标签） | Vue、IO、请求编排 |
 | L3 | `stores/config.ts` | Pinia：站点基础配置、本地偏好覆盖、合并配置、`apiBase`、加载/保存/重置 | DOM 字体副作用、组件 |
 | L3 | `stores/theme.ts` | Pinia：亮/暗主题计算、系统偏好订阅生命周期、手动切换持久化 | 导入期副作用、直接 DOM 细节 |
 | L3 | `stores/nodes.ts` | Pinia：节点缓存、发现状态、传输状态、滚动速率历史，驱动 `createNodeStream` | WS 协议细节、UI 组件 |
 | L3 | `stores/homeFilter.ts` | Pinia：首页跨路由保留的筛选维度、选中分组、状态过滤、搜索词、视图布局 | 网络请求、DOM |
 | L3 | `stores/historyPreferences.ts` | Pinia：10 项历史选择的初始化（由 `app/bootstrap.ts` 在路由渲染前显式调用）、校验、独立本地存储与恢复默认；未覆盖范围回退至 config Store | 历史请求、图表计算、组件、composables；由视图触发初始化 |
 | L3 | `stores/pingSpark.ts` | Pinia：卡片近 1H 延迟像素条缓存、引用计数调度、503 熔断、逐源 `watch`（保留 `a1cff19` 修复） | Vue 组件挂载钩子 |
-| L3 | `composables/useAbortableTask.ts` | 通用可中止异步任务状态机（`data / loading / error / run / abort`） | 具体业务接口 |
+| L3 | `composables/useAbortableTask.ts` | 通用可中止异步任务状态机（`data / loading / error / refreshFailed / skeleton / status / run / abort`）：换 `key` 立即失效，非静默或未结算加载展示骨架屏，静默刷新保留数据并通过像素状态块提示加载/失败 | 具体业务接口 |
 | L3 | `composables/useSingleNode.ts` | 详情页单节点直链拉取与 404 错误状态管理 | 模板、历史请求 |
-| L3 | `composables/useResourceHistory.ts` | 资源历史与动态 `window_ms` 负载历史并发拉取与中止 | 图表渲染 |
-| L3 | `composables/useProbeHistory.ts` | 按目标懒展开探测历史拉取（单目标 404 感知）与图例显隐/独显状态 | 图表渲染 |
+| L3 | `composables/useResourceHistory.ts` | 资源历史与动态 `window_ms` 负载历史并发拉取与中止；静默刷新保留已有快照（含按窗口保留失败负载项），换节点/范围时同步失效并输出骨架屏/像素状态块状态 | 图表渲染 |
+| L3 | `composables/useProbeHistory.ts` | 按目标懒展开探测历史拉取（单目标 404 感知）、同查询刷新快照保留与批次提交、区分静默/显式加载的独立请求状态与图例选择 | 图表渲染 |
 | L3 | `composables/useNodeHistory.ts` | 接收调用方持有的范围 ref（不回传、不持有），统一协调 5 组历史加载、60s 刷新、`visibilitychange` 中止/恢复与切节点重置 | 模板、Canvas、偏好存储 |
 | L3 | `composables/usePingSparks.ts` | 将 `usePingSparkStore` 的 `acquire/release` 绑定到组件生命周期 | 请求实现细节 |
 | L4 | `components/*` | 纯展示与局部交互（props 输入、emits 输出）；`PixelChart` 通过 `observeRootClass` 感知暗色切换 | `stores/`、`services/`、`composables/`、`views/`、`app/` |
