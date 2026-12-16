@@ -108,24 +108,24 @@ const sampleTime = (ms: number) => formatDateTime(ms).slice(11, 16)
       >{{ p.avg !== null ? formatMs(p.avg) : p.count > 0 ? '超时' : '—' }}</span>
       <span class="loss num" :class="p.tone">{{ formatLoss(p.loss) }}</span>
     </div>
-  </div>
 
-  <Teleport to="body">
-    <div
-      v-if="activeSample"
-      ref="tip"
-      class="ping-tip box"
-      role="tooltip"
-      :style="{ left: `${position.left}px`, top: `${position.top}px` }"
-    >
-      <span class="tip-name">{{ activeSample.target }}</span>
-      <span class="muted num">{{ sampleTime(activeSample.sample.atMs) }}</span>
-      <span
-        class="num"
-        :style="{ color: activeSample.sample.kind === 'gap' ? 'var(--muted)' : sparkBarColor(activeSample.sample) }"
-      >{{ sparkSampleText(activeSample.sample) }}</span>
-    </div>
-  </Teleport>
+    <Teleport to="body">
+      <div
+        v-if="activeSample"
+        ref="tip"
+        class="ping-tip box"
+        role="tooltip"
+        :style="{ left: `${position.left}px`, top: `${position.top}px` }"
+      >
+        <span class="tip-name">{{ activeSample.target }}</span>
+        <span class="muted num">{{ sampleTime(activeSample.sample.atMs) }}</span>
+        <span
+          class="num"
+          :style="{ color: activeSample.sample.kind === 'gap' ? 'var(--muted)' : sparkBarColor(activeSample.sample) }"
+        >{{ sparkSampleText(activeSample.sample) }}</span>
+      </div>
+    </Teleport>
+  </div>
 </template>
 
 <style scoped>
