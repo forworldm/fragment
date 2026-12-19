@@ -1,0 +1,185 @@
+{
+  "updated": 1797249600123,
+  "servers": [
+    {
+      "id": "node-01",
+      "client_timestamp": 1797249599000,
+      "metadata": {
+        "name": "Edge node 01",
+        "provider": "Example Cloud",
+        "order": 1,
+        "custom": "production pool",
+        "region": "Singapore",
+        "timezone_offset_ms": 28800000,
+        "tags": [
+          "production",
+          "edge"
+        ]
+      },
+      "service_plan": {
+        "payment": {
+          "cycle": {
+            "period": "monthly",
+            "date": 115,
+            "offset_ms": 1001
+          },
+          "price": 9.99,
+          "currency": "USD",
+          "auto_renew": true
+        },
+        "traffic": {
+          "cycle": {
+            "period": "monthly",
+            "date": 115,
+            "offset_ms": -19800123
+          },
+          "accounting_mode": "sum",
+          "limit_bytes": 1099511627776
+        }
+      },
+      "host": {
+        "platform": {
+          "os": "Linux",
+          "kernel": "6.8.0",
+          "virtualization": "kvm",
+          "boot_time": 1767200000000
+        },
+        "cpu": {
+          "model": "Example CPU",
+          "logical_cores": 8
+        },
+        "memory": {
+          "total_bytes": 17179869184
+        },
+        "swap": {
+          "total_bytes": 4294967296
+        },
+        "disk": {
+          "total_bytes": 107374182400
+        }
+      },
+      "status": {
+        "resources": {
+          "cpu": {
+            "total_pct": 15,
+            "user_pct": 9,
+            "system_pct": 5,
+            "iowait_pct": 0.5,
+            "steal_pct": 0.5
+          },
+          "load": [
+            {
+              "period_ms": 60000,
+              "value": 0.53
+            },
+            {
+              "period_ms": 300000,
+              "value": 0.47
+            }
+          ],
+          "memory": {
+            "used_bytes": 7408816128
+          },
+          "swap": {
+            "used_bytes": 0
+          },
+          "disk": {
+            "used_bytes": 48318382080,
+            "read_rate": 4096,
+            "write_rate": 2048
+          },
+          "tasks": {
+            "processes": 145,
+            "threads": 342
+          }
+        },
+        "network": {
+          "ip_probe": {
+            "ipv4": {
+              "source": "example-ip-provider",
+              "address": null,
+              "reported_region": "Singapore",
+              "online": true
+            },
+            "ipv6": {
+              "source": "example-ip-provider",
+              "address": null,
+              "reported_region": "Singapore",
+              "online": true
+            }
+          },
+          "snapshots": {
+            "calendar": {
+              "day": {
+                "rx": 9000000000,
+                "tx": 800000000
+              },
+              "month": {
+                "rx": 6000000000,
+                "tx": 500000000
+              },
+              "year": {
+                "rx": 1000000000,
+                "tx": 100000000
+              }
+            },
+            "billing": {
+              "daily": {
+                "rx": 8800000000,
+                "tx": 780000000
+              },
+              "monthly": {
+                "rx": 5900000000,
+                "tx": 490000000
+              },
+              "annual": {
+                "rx": 900000000,
+                "tx": 90000000
+              }
+            }
+          },
+          "traffic": {
+            "rate": {
+              "rx": 1024,
+              "tx": 512
+            },
+            "total": {
+              "rx": 9876543210,
+              "tx": 1234567890
+            },
+            "recent": {
+              "rx": 734003200,
+              "tx": 367001600
+            }
+          }
+        },
+        "connections": {
+          "ipv4": {
+            "tcp": 42,
+            "udp": 18,
+            "time_wait": 7,
+            "raw": 0
+          },
+          "ipv6": {
+            "tcp": 12,
+            "udp": 5,
+            "time_wait": 2,
+            "raw": 0
+          }
+        },
+        "ping_probes": [
+          {
+            "timestamp": 1797249590000,
+            "ping_count": 60,
+            "loss_count": 1,
+            "latency_sum_ms": 1200,
+            "min_latency_ms": 18,
+            "max_latency_ms": 24,
+            "latency_variance_ms2": 2.25,
+            "target": "Cloudflare / SG"
+          }
+        ]
+      }
+    }
+  ]
+}
