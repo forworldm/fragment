@@ -1,7 +1,6 @@
 export interface RasterOptions {
   width: number
   height: number
-  fit: 'stretch' | 'contain'
 }
 
 /**
@@ -13,7 +12,7 @@ export function createRasterCache(
   options: RasterOptions,
 ): (key: string) => Promise<string> | undefined {
   const cache = new Map<string, Promise<string>>()
-  const { width, height, fit } = options
+  const { width, height } = options
 
   function rasterize(url: string): Promise<string> {
     return new Promise((resolve, reject) => {
@@ -25,15 +24,7 @@ export function createRasterCache(
           canvas.height = height
           const ctx = canvas.getContext('2d')
           if (!ctx) throw new Error('Canvas 2D context unavailable')
-          if (fit === 'contain') {
-            const scale = Math.min(width, height) / Math.max(img.naturalWidth, img.naturalHeight)
-            const dw = img.naturalWidth * scale
-            const dh = img.naturalHeight * scale
-            ctx.drawImage(img, (width - dw) / 2, (height - dh) / 2, dw, dh)
-          }
-          else {
-            ctx.drawImage(img, 0, 0, width, height)
-          }
+          ctx.drawImage(img, 0, 0, width, height)
           resolve(canvas.toDataURL())
         }
         catch (err) {

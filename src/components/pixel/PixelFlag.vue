@@ -9,7 +9,7 @@ const FLAGS = import.meta.glob<string>('/node_modules/flag-icons/flags/4x3/[a-z]
 })
 
 const urls = new Map(Object.entries(FLAGS).map(([path, url]) => [path.split('/').pop()!.slice(0, 2).toUpperCase(), url]))
-const flagFor = createRasterCache(urls, { width: 24, height: 18, fit: 'stretch' })
+const flagFor = createRasterCache(urls, { width: 24, height: 18 })
 </script>
 
 <script setup lang="ts">

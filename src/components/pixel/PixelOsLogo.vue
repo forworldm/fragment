@@ -8,7 +8,7 @@ const assets = import.meta.glob<string>('../../assets/os/*.{svg,webp}', {
 })
 const urls = new Map(Object.entries(assets).map(([path, url]) => [path.split('/').pop()!.replace(/\.[^.]+$/, ''), url]))
 /** Each local logo is rasterized once and shared by every node using that OS. */
-const logoFor = createRasterCache(urls, { width: 28, height: 28, fit: 'contain' })
+const logoFor = createRasterCache(urls, { width: 28, height: 28 })
 </script>
 
 <script setup lang="ts">
