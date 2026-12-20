@@ -67,19 +67,6 @@
   box-shadow: none;
 }
 
-.select {
-  height: 30px;
-  padding: 0 8px;
-  background: var(--panel);
-  border: var(--b) solid var(--ink);
-  box-shadow: 3px 3px 0 var(--shadow);
-  cursor: pointer;
-}
-
-.select:hover {
-  background: var(--track);
-}
-
 .dot.poll {
   background: var(--yellow);
 }
@@ -93,7 +80,7 @@
   padding: 0 8px;
   background: var(--panel);
   border: var(--b) solid var(--ink);
-  box-shadow: inset 3px 3px 0 var(--track);
+  box-shadow: 3px 3px 0 var(--shadow);
   outline: none;
   min-width: 0;
 }
@@ -102,8 +89,22 @@
   color: var(--muted);
 }
 
-.input:focus {
-  box-shadow: inset 3px 3px 0 var(--track), 0 0 0 var(--b) var(--blue);
+.input:focus,
+.input:focus-visible {
+  outline: none;
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+
+.input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.input[type='number']::-webkit-inner-spin-button,
+.input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .dot {

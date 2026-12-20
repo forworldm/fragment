@@ -1,8 +1,37 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import PixelSelect, { type PixelSelectOption } from '@/components/pixel/PixelSelect.vue'
 import { clampLocalConfig, extractLocalConfig, type LocalConfig, type SiteConfig } from '@/config/schema'
 import { CONFIG_FILE_LIMIT, exportDeployConfig, parseImportedConfig } from '@/config/transfer'
 import { downloadTextFile } from '@/platform/download'
+
+const LAYOUT_OPTIONS: readonly PixelSelectOption<LocalConfig['cardLayout']>[] = [
+  { value: 'grid', label: '卡片' },
+  { value: 'list', label: '列表' },
+]
+
+const RANGE_OPTIONS: readonly PixelSelectOption<LocalConfig['defaultRange']>[] = [
+  { value: '1', label: '1 小时' },
+  { value: '6', label: '6 小时' },
+  { value: '24', label: '24 小时' },
+  { value: '168', label: '7 天' },
+  { value: '720', label: '30 天' },
+  { value: '1440', label: '60 天' },
+]
+
+const TRAFFIC_RANGE_OPTIONS: readonly PixelSelectOption<LocalConfig['defaultTrafficRange']>[] = [
+  { value: '1', label: '1 小时' },
+  { value: '6', label: '6 小时' },
+  { value: '24', label: '24 小时' },
+  { value: '72', label: '3 天' },
+]
+
+const DAILY_TRAFFIC_RANGE_OPTIONS: readonly PixelSelectOption<LocalConfig['defaultDailyTrafficRange']>[] = [
+  { value: '168', label: '7 天' },
+  { value: '720', label: '30 天' },
+  { value: '2160', label: '90 天' },
+  { value: '8760', label: '365 天' },
+]
 
 const props = defineProps<{
   config: SiteConfig
@@ -102,13 +131,10 @@ onMounted(() => dialog.value?.showModal())
       </div>
 
       <div class="fields">
-        <label>
+        <div class="field">
           <span class="muted">默认布局</span>
-          <select v-model="form.cardLayout" class="select">
-            <option value="grid">卡片</option>
-            <option value="list">列表</option>
-          </select>
-        </label>
+          <PixelSelect v-model="form.cardLayout" :options="LAYOUT_OPTIONS" aria-label="默认布局" />
+        </div>
         <label>
           <span class="muted">到期提醒天数（0 关闭）</span>
           <input v-model.number="form.expiryReminderDays" class="input num" type="number" min="0" max="365">
@@ -117,35 +143,18 @@ onMounted(() => dialog.value?.showModal())
           <span class="muted">卡片延迟线路数（1–6）</span>
           <input v-model.number="form.pingProbes" class="input num" type="number" min="1" max="6">
         </label>
-        <label>
+        <div class="field">
           <span class="muted">默认资源/探测范围</span>
-          <select v-model="form.defaultRange" class="select">
-            <option value="1">1 小时</option>
-            <option value="6">6 小时</option>
-            <option value="24">24 小时</option>
-            <option value="168">7 天</option>
-            <option value="720">30 天</option>
-            <option value="1440">60 天</option>
-          </select>
-        </label>
-        <label>
+          <PixelSelect v-model="form.defaultRange" :options="RANGE_OPTIONS" aria-label="默认资源/探测范围" />
+        </div>
+        <div class="field">
           <span class="muted">默认 3 分钟流量范围</span>
-          <select v-model="form.defaultTrafficRange" class="select">
-            <option value="1">1 小时</option>
-            <option value="6">6 小时</option>
-            <option value="24">24 小时</option>
-            <option value="72">3 天</option>
-          </select>
-        </label>
-        <label>
+          <PixelSelect v-model="form.defaultTrafficRange" :options="TRAFFIC_RANGE_OPTIONS" aria-label="默认 3 分钟流量范围" />
+        </div>
+        <div class="field">
           <span class="muted">默认每日流量范围</span>
-          <select v-model="form.defaultDailyTrafficRange" class="select">
-            <option value="168">7 天</option>
-            <option value="720">30 天</option>
-            <option value="2160">90 天</option>
-            <option value="8760">365 天</option>
-          </select>
-        </label>
+          <PixelSelect v-model="form.defaultDailyTrafficRange" :options="DAILY_TRAFFIC_RANGE_OPTIONS" aria-label="默认每日流量范围" />
+        </div>
         <label class="wide">
           <span class="muted">指定显示的探测目标（逗号分隔，留空按服务端顺序）</span>
           <input v-model="form.pingNames" class="input" type="text" placeholder="例如：Cloudflare / SG, 电信 CN2">
@@ -213,7 +222,7 @@ h2 { margin: 0; font-size: 18px; font-weight: normal; }
   padding-top: 10px;
   border-top: 2px dashed var(--track);
 }
-.fields label { display: grid; gap: 4px; }
+.fields label, .fields .field { display: grid; gap: 4px; }
 .fields .wide { grid-column: 1 / -1; }
 .transfer {
   display: flex;

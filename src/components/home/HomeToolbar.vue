@@ -1,8 +1,21 @@
 <script setup lang="ts">
 import GroupTabs from '@/components/common/GroupTabs.vue'
 import PixelIcon from '@/components/pixel/PixelIcon.vue'
+import PixelSelect, { type PixelSelectOption } from '@/components/pixel/PixelSelect.vue'
 import type { FilterAxis, StatusFilter } from '@/domain/overview'
 import type { GroupTabItem } from '@/presentation/labels'
+
+const AXIS_OPTIONS: readonly PixelSelectOption<FilterAxis>[] = [
+  { value: 'tag', label: '按标签' },
+  { value: 'region', label: '按地区' },
+  { value: 'provider', label: '按服务商' },
+]
+
+const STATUS_OPTIONS: readonly PixelSelectOption<StatusFilter>[] = [
+  { value: 'all', label: '全部状态' },
+  { value: 'online', label: '仅在线' },
+  { value: 'offline', label: '仅离线' },
+]
 
 defineProps<{
   tabs: GroupTabItem[]
@@ -33,20 +46,23 @@ const statusFilter = defineModel<StatusFilter>('statusFilter', { required: true 
       >
     </label>
 
-    <select v-model="axis" class="select" aria-label="分组维度" title="按节点元数据维度筛选">
-      <option value="tag">按标签</option>
-      <option value="region">按地区</option>
-      <option value="provider">按服务商</option>
-    </select>
+    <PixelSelect
+      v-model="axis"
+      :options="AXIS_OPTIONS"
+      aria-label="分组维度"
+      title="按节点元数据维度筛选"
+    />
 
     <GroupTabs v-if="tabs.length" v-model="selected" class="tool-groups" :tabs="tabs" />
     <div v-else class="grow" />
 
-    <select v-if="!hideOffline" v-model="statusFilter" class="select" aria-label="在线状态筛选">
-      <option value="all">全部状态</option>
-      <option value="online">仅在线</option>
-      <option value="offline">仅离线</option>
-    </select>
+    <PixelSelect
+      v-if="!hideOffline"
+      v-model="statusFilter"
+      :options="STATUS_OPTIONS"
+      aria-label="在线状态筛选"
+      align="right"
+    />
 
     <button class="btn icon" type="button" title="卡片视图" aria-label="卡片视图" :aria-pressed="view === 'grid'" @click="emit('update:view', 'grid')">
       <PixelIcon name="grid" :size="16" />
