@@ -57,7 +57,7 @@ export function concern(n: Server, limit: Limits, at = Date.now()) {
   ]
   const tests = [1, limit.cpu, limit.ram, limit.disk, 15]
   for (const [index, value] of causesForNode.entries()) {
-    if (value != null && (index === 4 ? value <= 7 : value >= tests[index]))
+    if (value != null && (index === 4 ? value <= tests[index] : value >= tests[index]))
       return { node: n, kind: causes[index], rank: index, value }
   }
   return null
