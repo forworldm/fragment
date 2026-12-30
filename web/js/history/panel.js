@@ -96,5 +96,5 @@ export function createHistoryPanel(panel, getServer) {
     document.addEventListener("pointerdown", (e) => {
         if (!e.target.closest(".canvas")) link.clear();
     });
-    return { sync, relocalize };
+    return { sync, relocalize, reload: load };
 }

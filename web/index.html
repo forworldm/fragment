@@ -30,6 +30,7 @@
       </a>
       <div class="topbar__summary" id="summary"></div>
       <div class="topbar__actions">
+        <div id="auth-indicator"></div>
         <button id="lang-toggle" class="icon-btn icon-btn--text" type="button" aria-label="切换语言">EN</button>
         <button id="theme-toggle" class="icon-btn" type="button" aria-label="切换主题">
           <svg class="icon icon--sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -71,6 +72,9 @@
     </a>
 
     <section id="container" aria-live="off"></section>
+
+    <!-- WebSSH 多标签终端区：独立于 Reef #container，仅在节点详情页由 ssh 模块控制显示 -->
+    <section id="ssh-workspace" hidden></section>
 
     <section id="history" class="history" hidden>
       <div class="history__bar">

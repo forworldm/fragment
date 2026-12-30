@@ -12,6 +12,7 @@ export const ui = signal({
     query: "",
     filter: "all", // all | online | offline
     transport: "connecting", // connecting | live | polling | error
+    streamError: null, // null 或 { kind: "auth"|"http"|"network", status }（由 stream 上报，供错误提示显示）
     probesExpanded: false, // 详情页实时延迟是否展开全部
     lang: "zh", // 仅用于语言切换时触发重新渲染，文案来自 i18n
 });

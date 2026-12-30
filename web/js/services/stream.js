@@ -24,9 +24,10 @@ function snapshot(value) {
 
 /**
  * @param {{onSnapshot:(stats:object)=>void,
- *          onState:(state:"connecting"|"live"|"polling"|"error")=>void}} handlers
+ *          onState:(state:"connecting"|"live"|"polling"|"error")=>void,
+ *          onError?:(err:null|{kind:string,status:number})=>void}} handlers
  */
-export function startStream({ onSnapshot, onState }) {
+export function startStream({ onSnapshot, onState, onError }) {
     let retry = RECONNECT_MIN_MS;
     let ws = null;
     let pollTimer = null;
@@ -42,15 +43,27 @@ export function startStream({ onSnapshot, onState }) {
         if (!document.hidden) {
             try {
                 const res = await fetch(STATS_PATH, { cache: "no-store", signal });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                if (!res.ok) {
+                    const err = new Error(`HTTP ${res.status}`);
+                    err.httpStatus = res.status;
+                    throw err;
+                }
                 const stats = snapshot(await res.json());
                 // 解析期间 WebSocket 可能已经接管，旧响应不能再写入页面。
                 if (signal.aborted) return;
+                onError?.(null);
                 onSnapshot(stats);
                 onState("polling");
             } catch (err) {
                 if (signal.aborted) return;
                 console.error("Poll Error:", err);
+                onError?.(
+                    err?.httpStatus === 401
+                        ? { kind: "auth", status: 401 }
+                        : err?.httpStatus
+                          ? { kind: "http", status: err.httpStatus }
+                          : { kind: "network", status: 0 },
+                );
                 onState("error");
             }
         }
@@ -113,6 +126,7 @@ export function startStream({ onSnapshot, onState }) {
                     retry = RECONNECT_MIN_MS;
                     stopPolling();
                 }
+                onError?.(null);
                 onSnapshot(stats);
                 onState("live");
             } catch (err) {

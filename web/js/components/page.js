@@ -64,9 +64,12 @@ export function renderSummary(nodes, ui) {
     <span class="sum sum--live ${cls}"><span class="dot"></span>${t(key)}</span>`;
 }
 
-/** 连接异常提示条。 */
+/** 连接异常提示条（保留原错误文案；手动登录入口只在用户主动点击后打开登录框）。 */
 export function renderBanner(nodes, ui) {
     if (ui.transport !== "error") return "";
     const hint = nodes.servers ? ` ${t("banner.stale")}` : "";
-    return `<div class="banner" role="status">${t("banner.error")}${hint}</div>`;
+    if (ui.streamError?.kind === "auth") {
+        return `<div class="banner banner--actions" role="alert"><span>${t("banner.authError")}</span><span class="banner__actions"><button type="button" class="btn btn--banner" data-auth-open>${t("auth.login")}</button><button type="button" class="btn btn--banner" data-stream-retry>${t("banner.retry")}</button></span></div>`;
+    }
+    return `<div class="banner banner--actions" role="status"><span>${t("banner.error")}${hint}</span><span class="banner__actions"><button type="button" class="btn btn--banner" data-stream-retry>${t("banner.retry")}</button></span></div>`;
 }

@@ -64,6 +64,10 @@ function renderHero(s, now, updated) {
             ${statusDot(online)}
             <h1>${escapeHtml(displayName(s))}</h1>
             ${pill(stackLabel(stack), online)}
+            <button type="button" class="btn ssh-open-btn" data-ssh-open="${escapeHtml(s.id)}" title="${escapeHtml(t("ssh.openTitle"))}">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>
+                <span>${t("ssh.open")}</span>
+            </button>
         </div>
         <div class="hero__chips">${chips}</div>
         <dl class="hero__facts">

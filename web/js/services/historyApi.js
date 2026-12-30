@@ -19,6 +19,7 @@ export class HistoryError extends Error {
 /** 4xx/5xx 响应 → HistoryError（400 时尽量读取 application/problem+json 的 code）。 */
 async function failureOf(res) {
     const { status } = res;
+    if (status === 401) return new HistoryError("unauthorized", {}, status);
     if (status === 503) return new HistoryError("storage_unavailable", {}, status);
     if (status === 404) return new HistoryError("not_found", {}, status);
     if (status === 400) {
