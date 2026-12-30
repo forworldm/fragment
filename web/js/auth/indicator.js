@@ -133,6 +133,7 @@ export function initAuthIndicator(root, session) {
         event.preventDefault();
         const { username, password } = event.target.elements;
         const ok = await session.login(username.value, password.value);
+        if (!open) return;
         if (ok) return toggle(false);
         const field = popover.querySelector('input[name="password"]');
         if (field) {

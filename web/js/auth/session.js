@@ -21,6 +21,8 @@ export function createAuthSession({ api = httpApi, now = () => Date.now() } = {}
 
     /** 被动查询：只更新显示状态；过期结果直接丢弃。 */
     function refresh() {
+        // 登录或退出期间的查询可能携带旧 Cookie，登录成功后会主动刷新。
+        if (state.busy) return Promise.resolve();
         if (pending?.generation === generation) return pending.promise;
         const mine = generation;
         set({ checking: true });

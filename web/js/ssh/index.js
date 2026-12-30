@@ -1,7 +1,7 @@
 // WebSSH 模块唯一入口：装配各层并向宿主暴露很小的接口。
 // 本目录不 import 网站认证、节点状态或页面组件；宿主只传节点 id 与展示名称。
 
-import { buildSshUrl } from "./protocol.js";
+import { API_ROOT, buildSshUrl } from "./protocol.js";
 import { createTerminalSession } from "./session.js";
 import { createHintStore } from "./storage.js";
 import { createTerminal } from "./terminal.js";
@@ -9,7 +9,7 @@ import { createView } from "./view.js";
 import { createWorkspace } from "./workspace.js";
 
 export function createSsh(root, { getNodeName = (id) => id } = {}) {
-    const hints = createHintStore({ apiBase: new URL("/api/v1/", location.href).href });
+    const hints = createHintStore({ apiBase: new URL(API_ROOT, location.href).href });
     const workspace = createWorkspace({
         hints,
         createTerminal,

@@ -28,7 +28,7 @@ export function createRetryBudget({ now = () => Date.now(), limits = {} } = {}) 
         },
         canAttempt: () => recent().length < cfg.maxWindowAttempts,
         record: () => void history.push(now()),
-        /** 返回下一次自动重试的延迟；预算耗尽返回 null。 */
+        /** 单轮时限只限制新调度，休眠或排空延迟不会取消已排定的接管。 */
         nextDelay() {
             startedAt ??= now();
             const delay = cfg.delaysMs[Math.min(attempts, cfg.delaysMs.length - 1)];
@@ -56,32 +56,32 @@ const RETRY = Object.freeze({ action: "retry" });
 
 /**
  * @param {object} result  connection.onEnd 的结果
- * @param {{mode:"new"|"token"|"totp", hasToken:boolean}} context
+ * @param {{mode:"new"|"token"|"totp", hasToken:boolean, hasSession:boolean}} context
  * @returns {{action:"end"|"fail"|"auth"|"retry", error?:string, reason?:string, dropToken?:boolean}}
  */
-export function classifyEnd(result, { mode, hasToken }) {
+export function classifyEnd(result, { mode, hasToken, hasSession }) {
     const { kind, appReason, openError, code } = result;
 
-    if (kind === "protocol") return fail("protocol_error");
+    if (kind === "protocol" || appReason === CLOSE_REASON.protocol_error) return fail("protocol_error");
+    if (kind === "local") return fail("local_error");
+    // 策略性关闭：保守停止，不与其他接管方互抢。
+    if (code === 1008 || code === 1002) return fail("policy_closed");
 
-    if (appReason !== null && appReason !== undefined) {
-        if (appReason === CLOSE_REASON.user_terminate) return ended("user_terminate");
-        if (appReason === CLOSE_REASON.shell_exit) return ended("shell_exit");
-        if (appReason === CLOSE_REASON.start_failed) {
-            return mode === "new" ? prompt("start_failed") : fail("start_failed");
-        }
-        if (appReason === CLOSE_REASON.protocol_error) return fail("protocol_error");
-        return hasToken ? RETRY : prompt("ws_failed");
+    // 新建失败不应终结或自动接管旧会话。有旧会话时让用户明确选择接管或再次新建。
+    if (mode === "new" && !result.wasReady) {
+        const error = openError ?? (appReason === CLOSE_REASON.start_failed ? "start_failed" : "ws_failed");
+        return hasSession ? fail(error) : prompt(error);
     }
+
+    if (appReason === CLOSE_REASON.user_terminate) return ended("user_terminate");
+    if (appReason === CLOSE_REASON.shell_exit) return ended("shell_exit");
+    if (appReason === CLOSE_REASON.start_failed) return fail("start_failed");
 
     if (kind === "open_error") {
         if (mode !== "token") return prompt(openError);
         if (openError === "auth_failed") return prompt("token_invalid", { dropToken: true });
         return openError === "unavailable" ? RETRY : fail(openError);
     }
-
-    // 策略性关闭：保守停止，不与其他接管方互抢。
-    if (code === 1008 || code === 1002) return fail("policy_closed");
 
     // TOTP 绝不自动重放；只有已拿到令牌的会话才自动恢复。
     if (mode !== "token" && !result.wasReady) return prompt("ws_failed");

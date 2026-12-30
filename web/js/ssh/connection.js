@@ -23,6 +23,7 @@ export const LIMITS = Object.freeze({
     readyTimeoutMs: 15_000,
     heartbeatMs: 15_000,
     idleTimeoutMs: 45_000,
+    wakeGraceMs: 1_000,
     creditDelayMs: 50,
     pumpDelayMs: 50,
     maxQueuedInput: 1 << 20,
@@ -58,7 +59,7 @@ export function createConnection({
     let phase = "idle"; // idle | connecting | awaiting_ready | replaying | interactive | closed
     let ws = null;
     let appReason = null;
-    let lastFrameAt = 0;
+    let pingSentAt = null;
 
     // 接收方向：recvWindow + unconsumed + pendingCredit === initialWindow
     let recvWindow = initialWindow;
@@ -192,8 +193,20 @@ export function createConnection({
     // ---------- 心跳 ----------
     function heartbeat() {
         if (!ready()) return;
-        if (timers.now() - lastFrameAt > cfg.idleTimeoutMs) return end({ kind: "timeout" });
-        trySend(encodePing());
+        const now = timers.now();
+        // 从实际发出探测时开始计时。后台延迟触发不能充当对端的响应。
+        if (pingSentAt === null) {
+            if (!trySend(encodePing())) return end({ kind: "transport", code: 1006 });
+            pingSentAt = now;
+        } else if (now - pingSentAt >= cfg.idleTimeoutMs + cfg.heartbeatMs) {
+            // 超时检查迟到至少一个心跳周期。仅给已排队的消息一次处理机会。
+            return arm("heartbeat", cfg.wakeGraceMs, () => {
+                if (pingSentAt !== null) return end({ kind: "timeout" });
+                arm("heartbeat", cfg.heartbeatMs, heartbeat);
+            });
+        } else if (now - pingSentAt >= cfg.idleTimeoutMs) {
+            return end({ kind: "timeout" });
+        }
         arm("heartbeat", cfg.heartbeatMs, heartbeat);
     }
 
@@ -203,7 +216,6 @@ export function createConnection({
         phase = "replaying";
         sendCredit = info.initialWindow;
         replayToReceive = info.replaySize;
-        lastFrameAt = timers.now();
         arm("heartbeat", cfg.heartbeatMs, heartbeat);
         handlers.onReady(info);
         maybeInteractive(); // replay_size = 0 时立即可交互
@@ -226,12 +238,12 @@ export function createConnection({
         }
         if (!ready()) throw new ProtocolError("Binary frame before Open");
 
-        lastFrameAt = timers.now();
+        pingSentAt = null;
         switch (type) {
             case TYPE.DATA:
                 return onData(body);
             case TYPE.PING:
-                trySend(encodePong());
+                if (!trySend(encodePong())) return end({ kind: "transport", code: 1006 });
                 return;
             case TYPE.PONG:
                 return;
@@ -254,8 +266,10 @@ export function createConnection({
             if (phase !== "awaiting_ready") throw new ProtocolError("Unexpected text message");
             end({ kind: "open_error", openError: parseOpenError(data) });
         } catch (err) {
-            if (!(err instanceof ProtocolError)) console.error(err);
-            protocolFailure(err.message);
+            if (err instanceof ProtocolError) return protocolFailure(err.message);
+            // 本地适配器异常不应向对端发送 CLOSE(protocol_error)。
+            console.error(err);
+            end({ kind: "local" });
         }
     }
 

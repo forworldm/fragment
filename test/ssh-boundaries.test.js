@@ -27,8 +27,9 @@ const RULES = {
 };
 
 const source = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
 const imports = (code) =>
-    [...code.matchAll(/(?:from\s+|import\s*\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => m[1]);
+    [...code.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+)["']/gm)].map((m) => m[1]);
 
 test("auth/ 与 ssh/ 的每个文件都有依赖规则", () => {
     const files = ["auth", "ssh"].flatMap((dir) =>
@@ -39,15 +40,25 @@ test("auth/ 与 ssh/ 的每个文件都有依赖规则", () => {
 
 test("依赖只沿声明的方向", () => {
     for (const [file, allowed] of Object.entries(RULES)) {
-        for (const target of imports(source(file))) {
+        for (const target of imports(stripComments(source(file)))) {
             assert.ok(allowed.includes(target), `${file} 不应依赖 ${target}`);
         }
     }
 });
 
-test("协议、连接、会话、策略、工作区不含 DOM 访问", () => {
-    for (const file of ["protocol", "connection", "session", "policy", "workspace"]) {
-        const code = source(`ssh/${file}.js`).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "");
+test("协议、连接、会话、策略、工作区与认证核心不含 DOM 访问", () => {
+    const pureFiles = [
+        "ssh/protocol.js",
+        "ssh/connection.js",
+        "ssh/session.js",
+        "ssh/policy.js",
+        "ssh/workspace.js",
+        "ssh/storage.js",
+        "auth/api.js",
+        "auth/session.js",
+    ];
+    for (const file of pureFiles) {
+        const code = stripComments(source(file));
         assert.doesNotMatch(code, /\b(document\.|window\.|querySelector|innerHTML)/, file);
     }
 });

@@ -34,6 +34,7 @@ export function startStream({ onSnapshot, onState }) {
     let disposed = false;
     let polling = null;
     let openTimeout = null;
+    const listeners = new AbortController();
 
     // ---------- HTTP 轮询 ----------
     async function poll(signal) {
@@ -100,7 +101,7 @@ export function startStream({ onSnapshot, onState }) {
 
         socket.onopen = () => {
             if (disposed) return;
-            document.addEventListener("visibilitychange", onVisibility);
+            document.addEventListener("visibilitychange", onVisibility, { signal: listeners.signal });
             if (document.hidden) onVisibility();
         };
         socket.onmessage = (ev) => {
@@ -142,6 +143,7 @@ export function startStream({ onSnapshot, onState }) {
 
     return () => {
         disposed = true;
+        listeners.abort();
         stopPolling();
         clearTimeout(openTimeout);
         clearTimeout(wsTimer);

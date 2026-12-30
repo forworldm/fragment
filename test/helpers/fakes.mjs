@@ -12,13 +12,18 @@ export function fakeClock() {
             return id;
         },
         clearTimeout: (key) => void tasks.delete(key),
+        // 模拟休眠或后台节流，恢复时才执行已经到期的任务。
+        sleep(ms) {
+            now += ms;
+            this.advance(0);
+        },
         advance(ms) {
             const target = now + ms;
             for (;;) {
                 const next = [...tasks].filter(([, t]) => t.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
                 if (!next) break;
                 tasks.delete(next[0]);
-                now = next[1].at;
+                now = Math.max(now, next[1].at);
                 next[1].fn();
             }
             now = target;

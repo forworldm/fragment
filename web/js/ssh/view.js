@@ -179,6 +179,7 @@ export function createView(root, { workspace, getNodeName }) {
     function render() {
         for (const [id, pane] of panes) {
             if (workspace.get(id)) continue;
+            clearTimeout(pane.confirming);
             pane.element.remove();
             panes.delete(id);
         }

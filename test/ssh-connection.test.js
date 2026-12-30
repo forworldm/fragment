@@ -146,3 +146,44 @@ test("terminate 仅在 CLOSE(1) 实际发出时返回 true", () => {
     assert.equal(a.conn.terminate(), true);
     assert.equal(a.socket.frames(3)[0][8], 1);
 });
+
+test("心跳按实际发出 PING 的时间计时，反复节流不能让失联连接永久存活", () => {
+    const { socket, clock, log } = setup();
+    socket.message(readyFrame());
+    clock.sleep(60_000);
+    assert.equal(log.ends.length, 0);
+    assert.equal(socket.frames(6).length, 1);
+    socket.message(frame(7));
+    clock.sleep(60_000);
+    assert.equal(socket.frames(6).length, 2);
+    socket.message(frame(0x81));
+    clock.sleep(60_000);
+    assert.equal(log.ends.length, 0);
+    clock.sleep(60_000);
+    assert.equal(log.ends[0].kind, "timeout");
+});
+
+test("PING 后休眠，唤醒时排队的 PONG 仍能保住原连接", () => {
+    const { socket, clock, log } = setup();
+    socket.message(readyFrame());
+    clock.advance(15_000);
+    assert.equal(socket.frames(6).length, 1);
+    clock.sleep(600_000);
+    socket.message(frame(7));
+    clock.advance(1_000);
+    assert.equal(log.ends.length, 0);
+    assert.equal(socket.frames(6).length, 1);
+    clock.advance(15_000);
+    assert.equal(socket.frames(6).length, 2);
+});
+
+test("发送 PING 或回复 PONG 失败立即报告传输错误", () => {
+    for (const ping of [true, false]) {
+        const { socket, clock, log } = setup();
+        socket.message(readyFrame());
+        socket.failSend = true;
+        if (ping) clock.advance(15_000);
+        else socket.message(frame(6));
+        assert.equal(log.ends[0].kind, "transport");
+    }
+});

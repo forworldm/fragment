@@ -4,7 +4,7 @@ import { setImmediate as tick } from "node:timers/promises";
 import { createConnection } from "../web/js/ssh/connection.js";
 import { classifyEnd, createRetryBudget } from "../web/js/ssh/policy.js";
 import { createTerminalSession } from "../web/js/ssh/session.js";
-import { FakeSocket, TOKEN, SID, dataFrame, fakeClock, fakeTerminal, frame, readyFrame } from "./helpers/fakes.mjs";
+import { FakeSocket, TOKEN, SID, creditOf, dataFrame, fakeClock, fakeTerminal, frame, readyFrame } from "./helpers/fakes.mjs";
 
 function setup(options = {}) {
     const clock = fakeClock();
@@ -75,6 +75,8 @@ test("旧视图的迟到写入回调不能推进新终端游标", async () => {
     env.socket().message(dataFrame(10));
     const stale = env.terminal.writes[0].done;
     env.session.connectNew("999999");
+    env.socket().open();
+    env.socket().message(readyFrame({ sessionId: "f".repeat(32) }));
     stale();
     assert.equal(env.state().offset, 0n);
 });
@@ -172,7 +174,7 @@ test("terminate 成功记为本地已发送；发送失败不得声称已结束"
 
 test("classifyEnd 决策表", () => {
     const end = (result, ctx = {}) =>
-        classifyEnd({ appReason: null, ...result }, { mode: "token", hasToken: true, ...ctx }).action;
+        classifyEnd({ appReason: null, ...result }, { mode: "token", hasToken: true, hasSession: true, ...ctx }).action;
     assert.equal(end({ kind: "transport", code: 1000 }), "retry");
     assert.equal(end({ kind: "timeout" }), "retry");
     assert.equal(end({ kind: "transport", code: 1008 }), "fail");
@@ -182,7 +184,10 @@ test("classifyEnd 决策表", () => {
     assert.equal(end({ kind: "app_close", appReason: 3 }), "end");
     assert.equal(end({ kind: "open_error", openError: "unavailable" }), "retry");
     assert.equal(end({ kind: "open_error", openError: "locked" }), "fail");
-    assert.equal(end({ kind: "open_error", openError: "locked" }, { mode: "new" }), "auth");
+    const rejected = { kind: "open_error", openError: "locked" };
+    assert.equal(end(rejected, { mode: "new", hasSession: false, hasToken: false }), "auth");
+    assert.equal(end(rejected, { mode: "new", hasToken: false }), "fail");
+    assert.equal(end({ kind: "app_close", appReason: 0 }, { mode: "totp" }), "auth");
 });
 
 test("重试预算：时长上限与稳定期重置", () => {
@@ -194,4 +199,227 @@ test("重试预算：时长上限与稳定期重置", () => {
     assert.equal(budget.nextDelay(), null);
     budget.resetRun();
     assert.equal(budget.nextDelay(), 500);
+});
+
+test("销毁后忽略迟到调用，已结束的会话不能再次结束", () => {
+    let changes = 0;
+    const env = setup({ onChange: () => { changes += 1; } });
+    establish(env);
+    assert.equal(env.session.terminate(), true);
+    assert.equal(env.state().phase, "ended");
+    assert.equal(env.session.terminate(), false);
+    assert.equal(env.state().phase, "ended");
+
+    env.session.dispose();
+    const before = changes;
+    env.session.disconnect({ clearToken: true, reason: "signed_out" });
+    env.session.connectNew("123456");
+    env.session.sendInput(new Uint8Array([65]));
+    assert.equal(changes, before);
+    assert.equal(env.sockets.length, 1);
+});
+
+test("新建在 Ready 前被拒绝或中断，旧会话及在途写入仍可恢复", async () => {
+    const errors = ['{"error":"auth_failed"}', frame(3, [0]), frame(3, [2]), frame(3, [3])];
+    for (const failure of [...errors, reattached(), null]) {
+        const env = setup();
+        establish(env);
+        env.socket().message(dataFrame(9));
+        env.session.disconnect();
+        const replacements = env.terminal.replaced;
+        await env.session.connectNew("999999");
+        env.terminal.consume();
+        env.socket().open();
+        if (failure) env.socket().message(failure);
+        else env.socket().drop();
+        assert.equal(env.state().phase, "failed");
+        assert.equal(env.state().sessionId, SID);
+        assert.equal(env.terminal.replaced, replacements);
+        assert.equal(env.state().offset, 9n);
+        await env.session.retry();
+        env.socket().open();
+        assert.equal(env.open().resume_token, TOKEN);
+        assert.equal(env.open().output_offset, "9");
+    }
+});
+
+test("重复回调只结算一次，回放全部消费前不解锁输入", async () => {
+    const env = setup({ sessionId: SID });
+    await env.session.attachWithTotp("123456");
+    env.socket().open();
+    env.socket().message(reattached({ replaySize: 15n }));
+    env.socket().message(dataFrame(10));
+    env.socket().message(dataFrame(5));
+    const [first, last] = env.terminal.writes;
+    first.done();
+    first.done();
+    assert.equal(env.state().offset, 10n);
+    assert.equal(env.terminal.input, false);
+    last.done();
+    last.done();
+    assert.equal(env.state().offset, 15n);
+    assert.equal(env.terminal.input, true);
+    env.clock.advance(50);
+    assert.deepEqual(env.socket().frames(5).map(creditOf), [15]);
+});
+
+test("终端违反顺序契约时停止连接，重试从连续消费的位置接管", async () => {
+    const env = setup();
+    establish(env);
+    const socket = env.socket();
+    socket.message(dataFrame(10));
+    socket.message(dataFrame(5));
+    const last = env.terminal.writes[1];
+    last.settled = true;
+    last.done();
+    assert.equal(env.state().error, "local_error");
+    assert.equal(env.state().offset, 0n);
+    assert.equal(env.terminal.input, false);
+    assert.equal(socket.readyState, 3);
+    assert.equal(socket.frames(5).length, 0);
+    const pending = env.session.retry();
+    env.terminal.consume();
+    await pending;
+    env.socket().open();
+    assert.equal(env.open().output_offset, "10");
+    env.socket().message(reattached({ replayOffset: 10n, replaySize: 5n }));
+    env.socket().message(dataFrame(5));
+    env.terminal.consume();
+    assert.equal(env.state().offset, 15n);
+    assert.equal(env.terminal.input, true);
+});
+
+test("实时输出越过 uint64 末端时拒绝越界帧，保留已接收的合法输出", async () => {
+    const env = setup({ sessionId: SID });
+    await env.session.attachWithTotp("123456");
+    env.socket().open();
+    const max = 0xffffffffffffffffn;
+    env.socket().message(reattached({ replayOffset: max - 1n }));
+    env.socket().message(dataFrame(1));
+    env.socket().message(dataFrame(1));
+    assert.equal(env.state().error, "protocol_error");
+    assert.equal(env.terminal.writes.length, 1);
+    env.terminal.consume();
+    assert.equal(env.state().offset, max);
+});
+
+test("本地写入失败停止连接，不向对端发送协议错误，后续从成功消费处接管", async (t) => {
+    const env = setup();
+    establish(env);
+    const socket = env.socket();
+    const write = env.terminal.write;
+    t.mock.method(console, "error", () => {});
+    env.terminal.write = () => { throw new Error("xterm"); };
+    socket.message(dataFrame(5));
+    assert.equal(env.state().error, "local_error");
+    assert.equal(socket.frames(3).length, 0);
+    assert.equal(env.terminal.input, false);
+    env.terminal.write = write;
+    await env.session.retry();
+    env.socket().open();
+    assert.equal(env.open().output_offset, "0");
+    env.socket().message(reattached());
+    env.socket().message(dataFrame(4));
+    env.terminal.consume();
+    assert.equal(env.state().offset, 4n);
+});
+
+test("唤醒不替换健康连接，已排定的重试最多提前执行一次", async () => {
+    const env = setup();
+    establish(env);
+    await env.session.wake();
+    assert.equal(env.state().phase, "ready");
+    assert.equal(env.sockets.length, 1);
+    env.socket().drop();
+    await env.session.wake();
+    await env.session.wake();
+    env.socket().open();
+    env.socket().message(reattached());
+    env.clock.advance(500);
+    await tick();
+    assert.equal(env.sockets.length, 2);
+    assert.equal(env.state().phase, "ready");
+});
+
+test("休眠或排空延迟不取消已排定的接管，失败后仍遵守单轮时限", async () => {
+    for (const pending of [true, false]) {
+        const env = setup();
+        establish(env);
+        if (pending) env.socket().message(dataFrame(1));
+        env.socket().drop();
+        if (pending) env.clock.advance(500);
+        env.clock.sleep(600_000);
+        env.terminal.consume();
+        await tick();
+        assert.equal(env.sockets.length, 2);
+        env.socket().open();
+        assert.equal(env.open().resume_token, TOKEN);
+        assert.equal(env.open().output_offset, pending ? "1" : "0");
+        assert.equal(env.open().totp, undefined);
+        env.socket().message('{"error":"unavailable"}');
+        assert.equal(env.state().error, "retry_exhausted");
+        assert.equal(env.state().canResume, true);
+        env.clock.advance(60_000);
+        await tick();
+        assert.equal(env.sockets.length, 2);
+        await env.session.retry();
+        assert.equal(env.sockets.length, 3);
+    }
+});
+
+test("连接准备阶段被同步取消时不启动旧连接，也不扣接管配额", async () => {
+    const budget = createRetryBudget({ limits: { maxWindowAttempts: 1 } });
+    const env = setup({
+        budget,
+        sessionId: SID,
+        onChange() {
+            if (env.state().phase === "connecting") env.session.disconnect();
+        },
+    });
+    await env.session.attachWithTotp("123456");
+    assert.equal(env.sockets.length, 0);
+    assert.equal(budget.canAttempt(), true);
+    assert.equal(env.state().phase, "disconnected");
+});
+
+test("状态订阅者抛错不会阻断建连或把渲染错误发给对端", (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const env = setup({ onChange() { throw new Error("render"); } });
+    establish(env);
+    assert.equal(env.state().phase, "ready");
+    assert.equal(env.socket().frames(3).length, 0);
+    assert.ok(errors.mock.callCount() > 0);
+});
+
+test("取消接管立即中止排空，保留当前屏幕，后续仍能从最终游标恢复", async () => {
+    const env = setup();
+    establish(env);
+    env.socket().message(dataFrame(5));
+    const flush = env.terminal.flush;
+    env.terminal.flush = (signal) => new Promise((resolve) => {
+        signal.addEventListener("abort", () => resolve(false), { once: true });
+    });
+    const pending = env.session.retry();
+    env.session.disconnect();
+    await pending;
+    assert.equal(env.state().phase, "disconnected");
+    assert.equal(env.sockets.length, 1);
+    env.terminal.flush = flush;
+    env.terminal.consume();
+    await env.session.retry();
+    env.socket().open();
+    assert.equal(env.open().output_offset, "5");
+});
+
+test("未就绪的终端和非法 Open 都不能启动连接或消耗滚动配额", async () => {
+    const budget = createRetryBudget({ limits: { maxWindowAttempts: 1 } });
+    const env = setup({ sessionId: SID, budget });
+    env.terminal.isReady = false;
+    await env.session.attachWithTotp("123456");
+    assert.equal(env.state().error, "local_error");
+    env.terminal.isReady = true;
+    await env.session.attachWithTotp("");
+    assert.equal(env.state().error, "invalid_request");
+    assert.equal(env.sockets.length, 0);
+    assert.equal(budget.canAttempt(), true);
 });

@@ -82,7 +82,41 @@ test("标签改开新终端时保留旧会话的恢复提示", () => {
     const { workspace, made } = setup();
     workspace.openForNode("a");
     made[0].assign(hex(1));
-    made[0].assign("", "connecting");
+    made[0].assign(hex(1), "connecting");
+    assert.deepEqual(workspace.hints("a"), []);
     made[0].assign(hex(2));
     assert.deepEqual(workspace.hints("a").map((h) => h.sessionId), [hex(1)]);
+});
+
+test("存储恢复时合并本地增删与其他标签页的改动，成功后继续读取最新记录", () => {
+    const raw = memoryStorage();
+    let failWrites = false;
+    const flaky = {
+        getItem: raw.getItem,
+        setItem(k, v) {
+            if (failWrites) throw new Error("QuotaExceededError");
+            raw.setItem(k, v);
+        },
+    };
+    const store = createHintStore({ apiBase: "x", getStorage: () => flaky });
+    const peer = createHintStore({ apiBase: "x", getStorage: () => raw });
+    const other = createHintStore({ apiBase: "y", getStorage: () => raw });
+    const hint = (n) => ({ nodeId: "a", sessionId: hex(n) });
+    const ids = (s) => s.list().map((item) => item.sessionId);
+    store.save(hint(1));
+    store.save(hint(2));
+    failWrites = true;
+    store.remove(hex(1));
+    store.save(hint(3));
+    assert.deepEqual(ids(store), [hex(3), hex(2)]);
+    assert.deepEqual(ids(peer), [hex(2), hex(1)]);
+    peer.remove(hex(2));
+    peer.save(hint(4));
+    other.save(hint(1));
+    failWrites = false;
+    store.save(hint(5));
+    assert.deepEqual(ids(peer), [hex(5), hex(3), hex(4)]);
+    assert.deepEqual(ids(other), [hex(1)]);
+    peer.remove(hex(3));
+    assert.deepEqual(ids(store), [hex(5), hex(4)]);
 });

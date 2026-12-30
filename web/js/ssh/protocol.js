@@ -13,6 +13,8 @@ export const MAX_EXT = 4096;
 export const MAX_FRAME = 69640;
 export const MAX_OPEN_BYTES = 8192;
 export const MAX_TOTP_BYTES = 16;
+export const API_ROOT = "/api/v1/";
+const MAX_OFFSET = 0xffffffffffffffffn;
 
 export const TYPE = Object.freeze({
     DATA: 0x01,
@@ -116,6 +118,13 @@ export function decodeFrame(buffer) {
     return { type, body, ignorable };
 }
 
+/** 回放与实时输出的末端都必须能用下一次 Open 的 output_offset 表示。 */
+export function advanceOffset(offset, size) {
+    const next = offset + BigInt(size);
+    if (next > MAX_OFFSET) throw new ProtocolError("Output offset overflow");
+    return next;
+}
+
 export function parseReady(body) {
     if (body.byteLength !== 121) throw new ProtocolError("Invalid Ready body size");
     const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
@@ -134,14 +143,17 @@ export function parseReady(body) {
     if (!/^[0-9a-f]{32}$/.test(sessionId) || !/^[0-9a-f]{64}$/.test(resumeToken)) {
         throw new ProtocolError("Invalid credentials in Ready");
     }
+    const replayOffset = view.getBigUint64(105, false);
+    const replaySize = view.getBigUint64(113, false);
+    advanceOffset(replayOffset, replaySize);
     return {
         reattached: (flags & 0x01) !== 0,
         caps: view.getUint32(1, false),
         initialWindow,
         sessionId,
         resumeToken,
-        replayOffset: view.getBigUint64(105, false),
-        replaySize: view.getBigUint64(113, false),
+        replayOffset,
+        replaySize,
     };
 }
 
@@ -221,7 +233,7 @@ function toBigUint64(value) {
     } catch {
         throw new ProtocolError("Invalid output_offset");
     }
-    if (n < 0n || n > 0xffffffffffffffffn) throw new ProtocolError("output_offset out of range");
+    if (n < 0n || n > MAX_OFFSET) throw new ProtocolError("output_offset out of range");
     return n;
 }
 
@@ -335,7 +347,7 @@ export function parseOpenError(text) {
  */
 export function buildSshUrl(nodeId, base = globalThis.location?.href) {
     if (typeof nodeId !== "string" || !nodeId) throw new ProtocolError("nodeId must be non-empty");
-    const url = new URL(`/api/v1/nodes/${encodeURIComponent(nodeId)}/ssh`, base);
+    const url = new URL(`${API_ROOT}nodes/${encodeURIComponent(nodeId)}/ssh`, base);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     return url;
 }

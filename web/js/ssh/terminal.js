@@ -46,7 +46,12 @@ export function loadXterm() {
     return library;
 }
 
-export function createTerminal({ onInput, load = loadXterm, isHidden = () => document.hidden }) {
+export function createTerminal({
+    onInput,
+    load = loadXterm,
+    isHidden = () => document.hidden,
+    timers = globalThis,
+}) {
     const element = document.createElement("div");
     element.className = "ssh-xterm-host";
     let lib = null;
@@ -86,7 +91,7 @@ export function createTerminal({ onInput, load = loadXterm, isHidden = () => doc
         term?.dispose(); // 同时释放已加载的 addon
         term = fitAddon = null;
         element.replaceChildren();
-        for (const waiter of waiters) waiter.done(true);
+        for (const waiter of waiters) waiter.done(false);
     }
 
     return {
@@ -102,36 +107,50 @@ export function createTerminal({ onInput, load = loadXterm, isHidden = () => doc
         },
         /** consumed 仅在 xterm 解析完这段字节后调用；视图被替换则丢弃。 */
         write(bytes, consumed) {
-            if (!term) return;
+            if (!term) throw new Error("Terminal is not ready");
             const owner = generation;
+            let settled = false;
             pending += 1;
-            term.write(bytes, () => {
-                if (owner !== generation) return;
+            function finish(ok) {
+                if (owner !== generation || settled) return;
+                settled = true;
                 pending -= 1;
-                consumed();
-                for (const waiter of waiters) pending === 0 ? waiter.done(true) : waiter.arm();
-            });
+                if (ok) consumed();
+                for (const waiter of waiters) {
+                    if (!ok || pending === 0) waiter.done(ok);
+                    else waiter.arm();
+                }
+            }
+            try {
+                term.write(bytes, () => finish(true));
+            } catch (err) {
+                finish(false);
+                throw err;
+            }
         },
-        /** 已接收输出全部消费后返回 true；长时间无进展返回 false（不丢弃任务）。 */
-        flush() {
+        /** 仅在前台计停滞时间。取消等待不取消写入，也不伪造消费。 */
+        flush(signal) {
+            if (signal?.aborted || disposed) return Promise.resolve(false);
             if (pending === 0) return Promise.resolve(true);
             return new Promise((resolve) => {
                 let timer;
+                const cancel = () => waiter.done(false);
                 const waiter = {
                     arm() {
-                        clearTimeout(timer);
-                        timer = setTimeout(
-                            () => (isHidden() ? waiter.arm() : waiter.done(false)),
-                            STALL_MS,
-                        );
+                        timers.clearTimeout(timer);
+                        if (!isHidden()) timer = timers.setTimeout(cancel, STALL_MS);
                     },
                     done(ok) {
-                        clearTimeout(timer);
+                        timers.clearTimeout(timer);
+                        document.removeEventListener("visibilitychange", waiter.arm);
+                        signal?.removeEventListener("abort", cancel);
                         waiters.delete(waiter);
                         resolve(ok);
                     },
                 };
                 waiters.add(waiter);
+                document.addEventListener("visibilitychange", waiter.arm);
+                signal?.addEventListener("abort", cancel);
                 waiter.arm();
             });
         },

@@ -1,5 +1,5 @@
 // 一个逻辑终端：凭据、输出消费游标、连接替换与恢复调度。
-// 依赖注入的终端适配器（write/flush/replaceView/size/setInputEnabled），不含 DOM。
+// 依赖注入的终端适配器，不含 DOM。
 //
 // 两个代次分别处理两类迟到事件：
 //   epoch     —— 每次替换/放弃连接时递增；旧连接与旧异步结果不能改状态。
@@ -10,6 +10,7 @@ import { createConnection, SYSTEM_TIMERS } from "./connection.js";
 import { createRetryBudget, classifyEnd } from "./policy.js";
 import {
     DEFAULT_WINDOW,
+    advanceOffset,
     buildNewOpen,
     buildTokenAttachOpen,
     buildTotpAttachOpen,
@@ -33,18 +34,30 @@ export function createTerminalSession({
     let sessionId = restoredId;
     let resumeToken = "";
     let cursor = 0n;
+    let accepted = 0n;
     let epoch = 0;
     let viewEpoch = 0;
     let link = null;
+    let drain = null;
     let retryTimer = null;
     let stableTimer = null;
     let reattached = false;
     let disposed = false;
 
+    function notify() {
+        if (disposed) return;
+        try {
+            onChange();
+        } catch (err) {
+            // 订阅方渲染失败不能中断连接的启动、回放或释放。
+            console.error(err);
+        }
+    }
+
     function set(next, nextError = "") {
         phase = next;
         error = nextError;
-        if (!disposed) onChange();
+        notify();
     }
 
     function clearTimers() {
@@ -57,6 +70,8 @@ export function createTerminalSession({
     function release() {
         epoch += 1;
         clearTimers();
+        drain?.abort();
+        drain = null;
         const old = link;
         link = null;
         old?.stop();
@@ -65,8 +80,27 @@ export function createTerminalSession({
 
     function replaceView(offset) {
         viewEpoch += 1;
+        cursor = accepted = offset;
         terminal.replaceView();
-        cursor = offset;
+    }
+
+    /** 终端按写入顺序确认消费。旧连接仍可推进同一视图的游标，但不能停止新连接。 */
+    function writeOutput(bytes, consumed) {
+        const owner = epoch;
+        const view = viewEpoch;
+        const start = accepted;
+        const end = advanceOffset(start, bytes.byteLength);
+        terminal.write(bytes, () => {
+            if (disposed || view !== viewEpoch || start < cursor) return;
+            if (start !== cursor) {
+                if (owner !== epoch) return;
+                release();
+                return set("failed", "local_error");
+            }
+            cursor = end;
+            consumed();
+        });
+        accepted = end;
     }
 
     function forget() {
@@ -75,21 +109,22 @@ export function createTerminalSession({
     }
 
     async function attempt(mode, totp = "") {
-        if (disposed) return;
         release();
         const mine = epoch;
+        const current = () => mine === epoch;
         notice = "";
-        if (mode === "new") {
-            forget();
-            replaceView(0n);
-        } else {
+        if (!terminal.isReady) return set("failed", "local_error");
+        if (mode !== "new") {
             // 接管前必须等同一视图的已接收输出消费完，才能得到最终游标。
+            const controller = new AbortController();
+            drain = controller;
             set("draining");
-            const drained = await terminal.flush();
-            if (mine !== epoch) return;
+            const drained = await terminal.flush(controller.signal);
+            if (!current()) return;
+            drain = null;
             if (!drained) return set("disconnected", "drain_stalled");
+            accepted = cursor; // 排空后从连续确认的位置恢复，未确认的输出由对端回放。
             if (!budget.canAttempt()) return set("disconnected", "rate_limited");
-            budget.record();
         }
 
         const size = terminal.size();
@@ -108,11 +143,11 @@ export function createTerminalSession({
                 openText = buildTotpAttachOpen({ ...common, sessionId, totp, outputOffset: cursor });
             }
         } catch {
-            return set("auth", "invalid_request");
+            const failed = mode === "token" || (mode === "new" && sessionId);
+            return set(failed ? "failed" : "auth", "invalid_request");
         }
         totp = "";
 
-        const current = () => mine === epoch;
         link = connect({
             url,
             openText,
@@ -120,20 +155,15 @@ export function createTerminalSession({
             timers,
             handlers: {
                 onReady: (info) => current() && onReady(info, mode, size),
-                onData(bytes, consumed) {
-                    if (!current()) return;
-                    const view = viewEpoch;
-                    terminal.write(bytes, () => {
-                        if (view === viewEpoch) cursor += BigInt(bytes.byteLength);
-                        consumed();
-                    });
-                },
+                onData: (bytes, consumed) => current() && writeOutput(bytes, consumed),
                 onInteractive: () => current() && onInteractive(),
                 onEnd: (result) => current() && onEnd(result, mode),
             },
         });
         openText = "";
         set("connecting");
+        if (!current()) return;
+        if (mode !== "new") budget.record();
         link.start();
     }
 
@@ -149,7 +179,11 @@ export function createTerminalSession({
         sessionId = info.sessionId;
         resumeToken = info.resumeToken; // TOTP 接管时为轮换后的新令牌
         reattached = info.reattached;
-        if (info.replayOffset !== cursor) {
+        endReason = "";
+        if (mode === "new") {
+            // 只有验证过新会话的 Ready 才能丢弃旧屏幕，包括游标恰好为零的情况。
+            replaceView(0n);
+        } else if (info.replayOffset !== cursor) {
             replaceView(info.replayOffset);
             notice = "truncated";
         }
@@ -170,7 +204,11 @@ export function createTerminalSession({
     function onEnd(result, mode) {
         link = null;
         release();
-        const verdict = classifyEnd(result, { mode, hasToken: Boolean(resumeToken) });
+        const verdict = classifyEnd(result, {
+            mode,
+            hasSession: Boolean(sessionId),
+            hasToken: Boolean(resumeToken),
+        });
         if (verdict.dropToken) resumeToken = "";
         switch (verdict.action) {
             case "end":
@@ -195,34 +233,37 @@ export function createTerminalSession({
 
     return {
         connectNew(totp) {
+            if (disposed) return;
             budget.resetRun();
             return attempt("new", totp);
         },
         attachWithTotp(totp) {
-            if (!sessionId) return;
+            if (disposed || !sessionId) return;
             budget.resetRun();
             // 超出滚动上限时不消耗用户的验证码。
             if (!budget.canAttempt()) return set("auth", "rate_limited");
             return attempt("totp", totp);
         },
         retry() {
-            if (!sessionId || !resumeToken) return;
+            if (disposed || !sessionId || !resumeToken) return;
             budget.resetRun();
             return attempt("token");
         },
         /** 网络恢复时立即执行正在等待的重试。 */
         wake() {
-            if (phase === "retry_wait") return attempt("token");
+            if (!disposed && phase === "retry_wait") return attempt("token");
         },
         /** 普通断开：不结束远端终端。 */
         disconnect({ clearToken = false, reason = "" } = {}) {
+            if (disposed) return;
             const active = !["auth", "ended"].includes(phase);
             release();
             if (clearToken) resumeToken = "";
             if (active) set("disconnected", reason);
-            else onChange();
+            else notify();
         },
         terminate() {
+            if (disposed || phase === "ended") return false;
             if (link?.terminate()) {
                 release();
                 forget();
@@ -237,7 +278,7 @@ export function createTerminalSession({
         sendInput(bytes) {
             if (link?.sendInput(bytes) === "overflow") {
                 notice = "input_overflow";
-                onChange();
+                notify();
             }
         },
         resize(cols, rows) {

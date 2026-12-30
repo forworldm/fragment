@@ -316,6 +316,7 @@ export default {
     "ssh.err.ws_failed": "终端连接失败。请稍后输入新的节点 TOTP 重试。",
     "ssh.err.start_failed": "远端终端启动失败。",
     "ssh.err.protocol_error": "终端协议校验未通过，已停止本次连接。",
+    "ssh.err.local_error": "本地终端处理失败，已停止本次连接。",
     "ssh.err.policy_closed": "连接被对端按策略关闭，已停止自动重连。",
     "ssh.err.invalid_request": "连接参数不被接受。",
     "ssh.err.unsupported_version": "服务端不支持当前终端协议版本。",

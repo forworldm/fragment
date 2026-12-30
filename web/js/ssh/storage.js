@@ -5,14 +5,15 @@ const KEY = "status-ssh-recovery";
 const VERSION = 1;
 export const HINT_LIMITS = Object.freeze({ perNode: 8, total: 32, ttlMs: 24 * 3600_000 });
 
-function valid(item, apiBase, now) {
+function valid(item, now) {
     return (
         item !== null &&
         typeof item === "object" &&
         item.schemaVersion === VERSION &&
-        item.apiBase === apiBase &&
+        typeof item.apiBase === "string" &&
         typeof item.nodeId === "string" &&
         item.nodeId !== "" &&
+        typeof item.sessionId === "string" &&
         /^[0-9a-f]{32}$/.test(item.sessionId) &&
         Number.isSafeInteger(item.savedAt) &&
         item.savedAt <= now + 60_000 &&
@@ -25,60 +26,75 @@ export function createHintStore({
     getStorage = () => globalThis.localStorage,
     now = () => Date.now(),
 }) {
-    let memory = [];
-    let memoryOnly = false; // 写入失败后以内存为准，避免读到过时内容
+    let saved = [];
+    // 只覆盖本页尚未写入的变更，避免存储恢复时用旧快照覆盖其他页的记录。
+    const pending = new Map(); // sessionId -> 条目，null 表示删除
 
-    /** 读取所有部署的条目（原样保留其他 apiBase 的记录）。 */
-    function readAll() {
-        if (memoryOnly) return memory;
+    function read() {
+        let store, raw;
         try {
-            const parsed = JSON.parse(getStorage().getItem(KEY) ?? "[]");
-            return Array.isArray(parsed) ? parsed : [];
+            store = getStorage();
+            raw = store.getItem(KEY);
         } catch {
-            return memory;
+            return null; // 读失败时沿用上次快照，也不盲写
         }
+        try {
+            const parsed = JSON.parse(raw ?? "[]");
+            saved = Array.isArray(parsed) ? parsed.slice(0, HINT_LIMITS.total) : [];
+        } catch {
+            saved = [];
+        }
+        return store;
     }
 
     function mine() {
-        return readAll().filter((item) => valid(item, apiBase, now()));
+        const time = now();
+        const changes = [...pending.values()].reverse();
+        const rest = saved.filter((item) => !pending.has(item?.sessionId));
+        const counts = new Map();
+        return [...changes, ...rest].filter((item) => {
+            if (!valid(item, time) || item.apiBase !== apiBase) return false;
+            const count = (counts.get(item.nodeId) ?? 0) + 1;
+            counts.set(item.nodeId, count);
+            return count <= HINT_LIMITS.perNode;
+        }).slice(0, HINT_LIMITS.total);
     }
 
-    function write(items) {
-        const others = readAll().filter(
-            (item) => item?.apiBase !== apiBase && valid(item, item?.apiBase, now()),
+    function write(sessionId, entry) {
+        const store = read();
+        pending.delete(sessionId);
+        pending.set(sessionId, entry);
+        const items = mine();
+        const others = saved.filter(
+            (item) => item?.apiBase !== apiBase && valid(item, now()),
         );
-        memory = [...items, ...others].slice(0, HINT_LIMITS.total);
+        const merged = [...items, ...others].slice(0, HINT_LIMITS.total);
         try {
-            getStorage().setItem(KEY, JSON.stringify(memory));
+            if (store) {
+                store.setItem(KEY, JSON.stringify(merged));
+                saved = merged;
+                pending.clear();
+                return;
+            }
         } catch {
-            memoryOnly = true;
-            /* 隐私模式或配额不足：仅保留内存副本 */
+            // 配额不足，保留变更，下次写入时重试。
         }
+        // 长期禁用存储时，也只保留限额内的条目和仍需删除的记录。
+        const retained = new Set([...items, ...saved].map((item) => item?.sessionId));
+        for (const id of pending.keys()) if (!retained.has(id)) pending.delete(id);
     }
 
     return {
         list(nodeId) {
+            read();
             const items = mine();
             return nodeId === undefined ? items : items.filter((item) => item.nodeId === nodeId);
         },
         save({ nodeId, sessionId }) {
-            const entry = {
-                schemaVersion: VERSION,
-                apiBase,
-                nodeId,
-                sessionId,
-                savedAt: now(),
-            };
-            let sameNode = 0;
-            const rest = mine().filter(
-                (item) =>
-                    item.sessionId !== sessionId &&
-                    (item.nodeId !== nodeId || ++sameNode < HINT_LIMITS.perNode),
-            );
-            write([entry, ...rest]);
+            write(sessionId, { schemaVersion: VERSION, apiBase, nodeId, sessionId, savedAt: now() });
         },
         remove(sessionId) {
-            write(mine().filter((item) => item.sessionId !== sessionId));
+            write(sessionId, null);
         },
     };
 }

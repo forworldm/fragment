@@ -58,3 +58,28 @@ test("退出 503 不算成功；logout-all 401 只更新身份", async () => {
     assert.equal(session.state.notice, "logout_all_unconfirmed");
     assert.deepEqual(events, []);
 });
+
+test("登录期间跳过被动查询，登录成功后重新查询有效期，旧 401 不能覆盖身份", async () => {
+    const stale = deferred();
+    const login = deferred();
+    let queries = 0;
+    const session = createAuthSession({
+        now: () => 100_000,
+        api: {
+            fetchMe: () => (++queries === 1 ? stale.promise : Promise.resolve(me)),
+            login: () => login.promise,
+        },
+    });
+    const old = session.refresh();
+    const action = session.login("admin", "password");
+    session.refreshIfStale();
+    assert.equal(queries, 1);
+    login.resolve({ username: "admin" });
+    assert.equal(await action, true);
+    assert.equal(queries, 2);
+    stale.reject(unauthorized);
+    await old;
+    assert.equal(session.state.kind, "authenticated");
+    assert.equal(session.state.idleExpiresMs, me.idleExpiresMs);
+    assert.equal(session.state.checking, false);
+});

@@ -138,6 +138,7 @@ test("CREDIT / READY 字段值与 64 位精度", () => {
     const ready = parseReady(makeReadyBody({ replayOffset: bigOffset, replaySize: 5n, flags: 0x11 }));
     assert.equal(ready.replayOffset, bigOffset); // 超过 2^53 不丢精度
     assert.equal(ready.replaySize, 5n);
+    assert.throws(() => parseReady(makeReadyBody({ replayOffset: bigOffset, replaySize: 6n })), ProtocolError);
     assert.equal(ready.reattached, true); // 0x10 高位未知 flags 忽略
     assert.equal(ready.caps, 3);
 

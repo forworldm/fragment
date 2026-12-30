@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { startStream } from "../web/js/services/stream.js";
@@ -86,4 +87,14 @@ test("后台暂停，前台恢复后接受空快照，销毁后不再重连", (t
     socket.push({ updated: 1, servers: [] });
     assert.deepEqual(updates, [0]);
     assert.equal(timers.size, 0);
+});
+
+test("无需等待 WebSocket 的异步 close 事件，销毁时即解除可见性监听", (t) => {
+    const { doc, sockets, dispose } = simulate(t);
+    const socket = sockets[0];
+    socket.close = () => {};
+    socket.onopen();
+    assert.equal(getEventListeners(doc, "visibilitychange").length, 1);
+    dispose();
+    assert.equal(getEventListeners(doc, "visibilitychange").length, 0);
 });

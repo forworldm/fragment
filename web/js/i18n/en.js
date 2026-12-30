@@ -316,6 +316,7 @@ export default {
     "ssh.err.ws_failed": "Terminal connection failed. Retry with a new TOTP code.",
     "ssh.err.start_failed": "The remote terminal failed to start.",
     "ssh.err.protocol_error": "Protocol violation; the connection was stopped.",
+    "ssh.err.local_error": "Local terminal error. The connection was stopped.",
     "ssh.err.policy_closed": "Closed by peer policy; automatic reconnect stopped.",
     "ssh.err.invalid_request": "Connection parameters were rejected.",
     "ssh.err.unsupported_version": "The server does not support this protocol version.",
