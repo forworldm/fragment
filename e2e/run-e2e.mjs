@@ -71,6 +71,7 @@ async function newContextPage(browser, base) {
         sshWsCount: 0,
         apiRequests: [],
         dialogTypes: [],
+        beforeUnloadCount: 0,
         pageErrors: [],
         sshOpensSanitized: [],
     };
@@ -104,6 +105,11 @@ async function newContextPage(browser, base) {
         if (p.startsWith("/api/")) state.apiRequests.push(p);
     });
     page.on("dialog", async (d) => {
+        if (d.type() === "beforeunload") {
+            state.beforeUnloadCount += 1;
+            await d.accept().catch(() => {});
+            return;
+        }
         state.dialogTypes.push(d.type());
         await d.dismiss().catch(() => {});
     });
@@ -597,7 +603,9 @@ async function scenarioUx(browser) {
                     const stored = await p.page.evaluate(() => localStorage.getItem("status-ssh-recovery"));
                     assert.ok(stored && !/token|totp/i.test(stored));
                     const before = p.state.sshWsCount;
+                    const beforeUnload = p.state.beforeUnloadCount;
                     await p.page.reload();
+                    assert.ok(p.state.beforeUnloadCount > beforeUnload, "活跃会话下刷新/关闭应触发 beforeunload 提示");
                     await p.page.waitForSelector("#ssh-workspace.is-collapsed", { state: "visible" });
                     assert.equal(p.state.sshWsCount, before);
                     await p.page.click('[data-ssh-action="toggle-collapse"]');

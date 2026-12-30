@@ -8,6 +8,8 @@ import { createTerminal } from "./terminal.js";
 import { createView } from "./view.js";
 import { createWorkspace } from "./workspace.js";
 
+const ACTIVE_PHASES = new Set(["connecting", "draining", "replaying", "ready", "retry_wait"]);
+
 export function createSsh(root, { getNodeName = (id) => id } = {}) {
     const hints = createHintStore({ apiBase: new URL(API_ROOT, location.href).href });
     const workspace = createWorkspace({
@@ -28,6 +30,15 @@ export function createSsh(root, { getNodeName = (id) => id } = {}) {
         }
     });
     on(window, "online", () => workspace.wake());
+    // 存在活跃或连接中的终端会话时，提示用户确认离开，防止 Ctrl+W 等快捷键误关标签。
+    on(window, "beforeunload", (event) => {
+        const active = workspace
+            .list()
+            .some((tab) => ACTIVE_PHASES.has(tab.session.snapshot().phase));
+        if (!active) return;
+        event.preventDefault();
+        event.returnValue = "";
+    });
     // 离开页面只关闭传输（不结束远端终端）；从 BFCache 返回后由用户主动恢复。
     on(window, "pagehide", () => workspace.disconnectAll());
 
