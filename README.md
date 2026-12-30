@@ -1,6 +1,6 @@
 # Status 前端（Status Dashboard）
 
-轻量级服务器探针监控前端：原生 ES Modules + [Reef](https://github.com/cferdinandi/reef)（响应式 DOM diff，已内置于 `web/js/vendor`）+ 自绘 SVG 图表。无框架、无运行时依赖，构建产物是纯静态文件。支持中文 / English 双语。
+轻量级服务器探针监控前端：原生 ES Modules + [Reef](https://github.com/cferdinandi/reef)（响应式 DOM diff，已内置于 `web/js/vendor`）+ 自绘 SVG 图表。无框架（终端使用按需加载的 xterm.js），构建产物是纯静态文件。支持中文 / English 双语。
 
 ## 功能
 
@@ -14,13 +14,15 @@
   - 节点信息：左右对齐、虚线分隔，含付款周期与流量重置的下次时间。
 - **历史曲线**：资源（使用率合并图、网络、连接、任务、各窗口负载）、网络延迟（延迟 + 最小–最大范围带 + 丢包）、流量（3 分钟 / 每日）；多图时间轴联动游标、键盘可操作；探测曲线默认加载前 3 个，其余由底部按钮展开。
 - **主题与语言**：亮 / 暗主题（跟随系统，可手动切换并记忆）；中 / 英文切换（跟随浏览器语言，可手动切换并记忆）。
+- **网站登录**：顶栏右侧提供登录入口，支持查看会话有效期、退出当前会话或退出全部会话。
+- **WebSSH**：在节点详情页打开终端，支持 TOTP 验证、多标签页与断线恢复。
 
 ## 目录结构
 
 ```text
 web/
 ├── index.html              页面骨架、首屏主题同步脚本
-├── css/                    tokens / base / components / card / detail / history / chart
+├── css/                    app / tokens / base / components / card / detail / history / chart / auth / ssh
 └── js/
     ├── main.js             入口：只负责装配
     ├── config.js           接口路径、阈值、展示数量等常量
@@ -30,22 +32,28 @@ web/
     ├── services/           stream（WS + 轮询）/ historyApi / queue（并发限流）
     ├── components/         page / card / detail / probes / parts（HTML 字符串模板）
     ├── history/            panel / loaders / probeCharts / tasks / series / chart / cursor / link / path / scale
+    ├── auth/               网站登录（api / session / indicator）
+    ├── ssh/                WebSSH 终端（index / view / templates / workspace / session / connection / protocol / policy / storage / terminal）
     ├── ui/                 router / theme / lang / toolbar
     ├── utils/format.js     纯格式化
     └── vendor/reef.js
-test/                       node:test 单元测试（domain、stream、historyApi、i18n、渲染）
+test/                       node:test 单元测试与本地模拟后端（test/server/mock-server.mjs）
+e2e/                        Playwright 端到端测试
 ```
 
-依赖方向：`main → components / history / ui / services → domain / utils → i18n / config`。`domain` 只返回数据与编码，文案统一在组件层经 `t()` 翻译。
+依赖方向：`main → components / history / ui / services → domain / utils → i18n / config`。`auth` 与 `ssh` 为独立模块，互不依赖，仅在 `main` 中与节点数据协调；`domain` 只返回数据与编码，文案统一在组件层经 `t()` 翻译。
 
 ## 开发与构建
 
 ```bash
-npm install            # 仅安装构建工具 Vite
-cp .env.example .env   # VITE_DEV_API 为开发代理的上游地址
-npm run dev            # http://localhost:3000，/api 代理到上游（含 WebSocket）
-npm test               # 单元测试（Node 内置 test runner）
-npm run build          # 产物位于 dist/，使用相对路径，可部署到任意目录
+npm install                # 安装构建工具与 xterm 依赖
+cp .env.example .env       # VITE_DEV_API 为开发代理的上游地址
+npm run dev                # http://localhost:3000，/api 代理到上游（含 WebSocket）
+npm run mock-server        # 本地模拟后端（127.0.0.1:8080，节点数据可匿名，WebSSH 需登录 + TOTP）
+npm run mock-server:all    # 模拟节点数据同样需要登录的部署
+npm test                   # 单元测试（Node 内置 test runner）
+npm run test:e2e           # Playwright 端到端测试（需先安装 chromium）
+npm run build              # 产物位于 dist/，使用相对路径，可部署到任意目录
 ```
 
 ## 部署
@@ -57,6 +65,8 @@ npm run build          # 产物位于 dist/，使用相对路径，可部署到�
 | `GET /api/v1/nodes/stats` | 节点全量快照（HTTP 轮询兜底） |
 | `GET /api/v1/nodes/{id}/history/...` | 历史曲线接口 |
 | `WS /api/v1/nodes/stream` | 实时推送，需转发到上游 `/api/v1/nodes/stats` |
+| `/api/v1/auth/*` | 网站登录与会话接口 |
+| `WS /api/v1/nodes/{id}/ssh` | WebSSH 终端（需转发 WebSocket 升级头） |
 
 Nginx 示例：
 
@@ -85,4 +95,5 @@ location /api/ {
 - 前端只使用快照与历史接口，不调用节点发现接口。
 - 流量用量遵循“任一读数缺失则用量未知”；套餐周期回退到自然月时不套用套餐额度。
 - 历史请求并发上限 4，切换节点 / 收起目标 / 离开详情页会取消未完成的请求。
+- 节点数据启动时直接拉取，不等待登录；异常提示条只提供重试，不弹出或引导登录。
 - 新增文案时同步修改 `web/js/i18n/zh.js` 与 `en.js`，测试会校验两边 key 与占位符一致。

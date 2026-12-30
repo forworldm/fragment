@@ -1,68 +1,77 @@
-// 模块边界与词条完整性测试（防止 SSH 模块反向耦合网站登录或污染节点数据流）。
+// 静态检查模块依赖方向，防止分层被后续改动破坏。
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import zh from "../web/js/i18n/zh.js";
 import en from "../web/js/i18n/en.js";
+import zh from "../web/js/i18n/zh.js";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web", "js");
 
-function listJs(dir) {
-    const out = [];
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) out.push(...listJs(full));
-        else if (entry.name.endsWith(".js")) out.push(full);
-    }
-    return out;
-}
+/** 每个文件允许 import 的目标（本目录文件名或共享模块路径）。 */
+const RULES = {
+    "ssh/protocol.js": [],
+    "ssh/policy.js": ["./protocol.js"],
+    "ssh/connection.js": ["./protocol.js"],
+    "ssh/session.js": ["./connection.js", "./policy.js", "./protocol.js"],
+    "ssh/storage.js": [],
+    "ssh/workspace.js": [],
+    "ssh/terminal.js": ["@xterm/xterm", "@xterm/addon-fit", "@xterm/xterm/css/xterm.css"],
+    "ssh/templates.js": ["../i18n/index.js", "../utils/format.js"],
+    "ssh/view.js": ["../i18n/index.js", "./protocol.js", "./templates.js"],
+    "ssh/index.js": ["./protocol.js", "./session.js", "./storage.js", "./terminal.js", "./view.js", "./workspace.js"],
+    "auth/api.js": [],
+    "auth/session.js": ["./api.js"],
+    "auth/indicator.js": ["../i18n/index.js", "../utils/format.js"],
+};
 
-test("ssh 是独立模块：不 import auth/*、state/store 或页面业务组件", () => {
-    const files = listJs(path.join(ROOT, "web/js/ssh"));
-    assert.ok(files.length >= 3);
-    for (const file of files) {
-        const src = fs.readFileSync(file, "utf8");
-        assert.doesNotMatch(src, /from\s+["'][^"']*auth\//, file);
-        assert.doesNotMatch(src, /from\s+["'][^"']*state\/store/, file);
-        assert.doesNotMatch(src, /from\s+["'][^"']*components\//, file);
-        assert.doesNotMatch(src, /from\s+["'][^"']*services\/stream/, file);
-    }
+const source = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const imports = (code) =>
+    [...code.matchAll(/(?:from\s+|import\s*\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => m[1]);
+
+test("auth/ 与 ssh/ 的每个文件都有依赖规则", () => {
+    const files = ["auth", "ssh"].flatMap((dir) =>
+        fs.readdirSync(path.join(root, dir)).map((name) => `${dir}/${name}`),
+    );
+    assert.deepEqual(files.sort(), Object.keys(RULES).sort());
 });
 
-test("SSH 工作区挂载在 Reef #container 之外，仅通过 data-ssh-open 在详情页打开", () => {
-    const html = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-    const containerStart = html.indexOf('<section id="container"');
-    const containerEnd = html.indexOf("</section>", containerStart);
-    const sshIdx = html.indexOf('id="ssh-workspace"');
-    assert.ok(containerStart > -1 && sshIdx > containerEnd, "ssh-workspace 必须在 #container 之外");
-    assert.ok(html.indexOf('id="auth-indicator"') > -1);
-
-    // 卡片组件中不出现 SSH 入口（SSH 只在详情页打开）
-    const cardSrc = fs.readFileSync(path.join(ROOT, "web/js/components/card.js"), "utf8");
-    assert.ok(!cardSrc.includes("data-ssh-open"));
-    const detailSrc = fs.readFileSync(path.join(ROOT, "web/js/components/detail.js"), "utf8");
-    assert.ok(detailSrc.includes("data-ssh-open"));
-
-    // stream.js 本身不包含登录接口调用（登录与节点拉取解耦）
-    const streamSrc = fs.readFileSync(path.join(ROOT, "web/js/services/stream.js"), "utf8");
-    assert.ok(!streamSrc.includes("/auth/"));
-});
-
-test("auth 与 ssh 模块中出现的所有静态 t() 词条在中英文词典中都存在", () => {
-    const files = [
-        ...listJs(path.join(ROOT, "web/js/ssh")),
-        ...listJs(path.join(ROOT, "web/js/auth")),
-        path.join(ROOT, "web/js/components/page.js"),
-        path.join(ROOT, "web/js/components/detail.js"),
-    ];
-    for (const file of files) {
-        const src = fs.readFileSync(file, "utf8");
-        for (const m of src.matchAll(/\bt\(\s*"([^"]+)"/g)) {
-            const key = m[1];
-            assert.ok(key in zh, `${file}: 缺少中文词条 ${key}`);
-            assert.ok(key in en, `${file}: 缺少英文词条 ${key}`);
+test("依赖只沿声明的方向", () => {
+    for (const [file, allowed] of Object.entries(RULES)) {
+        for (const target of imports(source(file))) {
+            assert.ok(allowed.includes(target), `${file} 不应依赖 ${target}`);
         }
+    }
+});
+
+test("协议、连接、会话、策略、工作区不含 DOM 访问", () => {
+    for (const file of ["protocol", "connection", "session", "policy", "workspace"]) {
+        const code = source(`ssh/${file}.js`).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "");
+        assert.doesNotMatch(code, /\b(document\.|window\.|querySelector|innerHTML)/, file);
+    }
+});
+
+test("SSH 面板挂载在 Reef #container 之外，列表卡片没有入口", () => {
+    const html = fs.readFileSync(path.join(root, "..", "index.html"), "utf8");
+    const end = html.indexOf("</section>", html.indexOf('<section id="container"'));
+    assert.ok(html.indexOf('id="ssh-workspace"') > end);
+    assert.ok(!source("components/card.js").includes("data-ssh-open"));
+    assert.ok(source("components/detail.js").includes("data-ssh-open"));
+});
+
+test("静态与动态词条在中英文词典中都存在", () => {
+    const keys = new Set();
+    for (const file of [...Object.keys(RULES), "components/page.js", "components/detail.js"]) {
+        for (const match of source(file).matchAll(/\bt\(\s*"([^"]+)"/g)) keys.add(match[1]);
+    }
+    const codes = `${source("ssh/policy.js")}${source("ssh/session.js")}${source("ssh/view.js")}`;
+    const errors = [
+        ...codes.matchAll(/(?:set\("\w+", |prompt\(|fail\(|inputError = )"(\w+)"/g),
+    ].map((m) => `ssh.err.${m[1]}`);
+    const opens = ["auth_failed", "locked", "unavailable", "limit_reached", "unsupported_version", "unsupported_mode", "invalid_request", "unknown"];
+    for (const key of [...keys, ...errors, ...opens.map((c) => `ssh.err.${c}`)]) {
+        assert.ok(key in zh, `缺少中文词条 ${key}`);
+        assert.ok(key in en, `缺少英文词条 ${key}`);
     }
 });

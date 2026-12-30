@@ -236,14 +236,15 @@ async function scenarioProtectedAll(browser) {
                 assert.equal(await p.page.locator("[data-ssh-open]").count(), 0);
                 assert.ok(p.state.apiRequests.includes("/api/v1/nodes/stats"));
                 assert.ok(p.state.apiRequests.includes("/api/v1/auth/me"), "右上角指示器并行读取会话状态");
-                assert.equal(await p.page.locator(".banner [data-auth-open]").count(), 1);
+                assert.equal(await p.page.locator(".banner [data-auth-open]").count(), 0, "数据错误不引导登录");
+                assert.equal(await p.page.locator(".banner [data-stream-retry]").count(), 1);
                 await p.shot("01-protected-overview-error.png");
             },
         ],
         [
             "手动登录（错误密码内联报错，正确密码成功后自动重新请求节点数据）",
             async () => {
-                await p.page.click(".banner [data-auth-open]");
+                await p.page.click(".auth__trigger");
                 await p.page.waitForSelector(".auth__popover:not([hidden])");
                 await p.page.fill('.auth__popover input[name="username"]', "admin");
                 await p.page.fill('.auth__popover input[name="password"]', "wrong-password");
@@ -280,10 +281,10 @@ async function scenarioProtectedAll(browser) {
                 assert.ok(vp && box && box.x >= vp.x && box.y >= vp.y && box.x + box.width <= vp.x + vp.width + 2, "TOTP 输入框嵌入终端视口内");
 
                 const before = p.state.sshWsCount;
-                await p.activeInput().fill("12");
+                await p.activeInput().fill("");
                 await p.page.locator(".ssh-pane:not([hidden]) [data-totp-form] button[type='submit']").click();
                 await p.page.waitForSelector(".ssh-pane:not([hidden]) .ssh-placeholder__error");
-                assert.equal(p.state.sshWsCount, before, "位数不足前端提示，不开 WS 不浪费验证码");
+                assert.equal(p.state.sshWsCount, before, "空验证码内联提示，不开 WS");
                 await p.page.locator("#ssh-workspace").scrollIntoViewIfNeeded();
                 await p.shot("04-totp-embedded-in-terminal.png");
             },
@@ -362,17 +363,16 @@ async function scenarioProtectedAll(browser) {
                 assert.ok(fullSession);
                 const termBefore = st1.counters.userTerminates;
 
-                const tabId = await p.page.locator(".ssh-tab.is-active [data-tab-close]").getAttribute("data-tab-close");
-                await p.page.locator(".ssh-tab.is-active [data-tab-close]").click();
+                                await p.page.locator(".ssh-tab.is-active [data-tab-close]").click();
                 await p.page.waitForSelector(".ssh-closed:not([hidden])", { state: "visible" });
                 assert.equal(await p.page.locator('[data-role="tabs"] [role="tab"]').count(), 1);
                 await p.page.locator("#ssh-workspace").scrollIntoViewIfNeeded();
                 await p.shot("06-recently-closed-totp-restore.png");
 
-                await p.page.locator(`[data-restore-tab="${tabId}"]`).click();
+                await p.page.locator(`[data-restore="${fullSession.id}"]`).click();
                 await p.activeInput().waitFor({ state: "visible" });
                 assert.equal(
-                    await p.page.locator(".ssh-pane:not([hidden]) [data-pane-action='intent-attach'][aria-pressed='true']").count(),
+                    await p.page.locator(".ssh-pane:not([hidden]) [data-pane-action='totp-attach'][aria-pressed='true']").count(),
                     1,
                 );
                 await p.submitFreshTotp();
@@ -406,7 +406,7 @@ async function scenarioProtectedAll(browser) {
             },
         ],
         [
-            "503 存储不可用不算退出成功；正常退出关闭 SSH WS；重登后 token 自动恢复",
+            "503 存储不可用不算退出成功；退出关闭 SSH WS 并清令牌；重登后用 TOTP 接管",
             async () => {
                 await postJson(`${srv.url}/__test/auth-storage`, { down: true });
                 await p.page.click(".auth__trigger");
@@ -429,9 +429,16 @@ async function scenarioProtectedAll(browser) {
                 assert.equal(stAfter.counters.userTerminates, stBefore.counters.userTerminates);
                 assert.ok(stAfter.sessions.some((s) => !s.ended && !s.attached));
 
-                await p.page.waitForSelector(".ssh-pane:not([hidden]) [data-kind='need-login']");
-                await p.page.click(".ssh-pane:not([hidden]) [data-pane-action='login-website']");
+                await p.page.keyboard.press("Escape");
+                await p.phaseIs("disconnected");
+                assert.equal(await p.page.locator(".ssh-pane:not([hidden]) [data-pane-action='retry']").count(), 0, "退出后令牌已清除");
+                assert.equal(await p.page.locator(".auth__popover:not([hidden])").count(), 0);
+                await p.page.click(".auth__trigger");
                 await p.loginViaPopover("admin", "example-password");
+                await sleep(300);
+                await p.phaseIs("disconnected"); // 登录成功不会自动抢连
+                await p.page.click(".ssh-pane:not([hidden]) [data-pane-action='totp-attach']");
+                await p.submitFreshTotp();
                 await p.phaseIs("ready", 18000);
                 await p.typeShell('echo "RELOGIN_"$((9*9))\n');
                 await p.expectTermText("RELOGIN_81");
@@ -480,7 +487,7 @@ async function scenarioWebOnly(browser) {
     try {
         const results = await p.runSteps([
             [
-                "公开节点匿名直拉正常显示；开 WebSSH 直接连后端，401 后在终端内联提示网站登录",
+                "公开节点匿名直拉正常显示；开 WebSSH 直接连后端，匿名握手失败只报连接失败，用户主动登录后重试",
                 async () => {
                     await p.page.goto(srv.url);
                     await p.page.waitForFunction(() => document.querySelectorAll(".grid > a.card").length === 3);
@@ -492,16 +499,16 @@ async function scenarioWebOnly(browser) {
                     await p.goDetailViaCard("sg-edge-01");
                     await p.page.click("[data-ssh-open]");
                     await p.submitFreshTotp();
-                    await p.page.waitForSelector(".ssh-pane:not([hidden]) [data-kind='need-login']", {
+                    await p.page.waitForSelector(".ssh-pane:not([hidden]) .ssh-placeholder__error", {
                         state: "visible",
                         timeout: 15000,
                     });
-                    assert.notEqual(await p.page.locator("#auth-indicator").getAttribute("data-state"), "authenticated");
+                    assert.equal(await p.page.locator(".auth__popover:not([hidden])").count(), 0, "握手失败不弹登录");
                     assert.ok(await p.page.locator(".hero h1").isVisible());
                     await p.page.locator("#ssh-workspace").scrollIntoViewIfNeeded();
-                    await p.shot("08-web-mode-ssh-needs-login-nodes-public.png");
+                    await p.shot("08-web-mode-ssh-handshake-failed.png");
 
-                    await p.page.click(".ssh-pane:not([hidden]) [data-pane-action='login-website']");
+                    await p.page.click(".auth__trigger");
                     await p.loginViaPopover("admin", "example-password");
                     await p.submitFreshTotp();
                     await p.phaseIs("ready");
@@ -546,14 +553,101 @@ async function scenarioAuthDisabled(browser) {
                     await p.phaseIs("ready");
                     await p.typeShell('echo "NOLOGIN_"$((11*11))\n');
                     await p.expectTermText("NOLOGIN_121");
-                    assert.equal(await p.page.locator(".ssh-pane:not([hidden]) [data-kind='need-login']").count(), 0);
-                    assert.deepEqual(p.state.pageErrors, []);
+                                        assert.deepEqual(p.state.pageErrors, []);
                     await p.page.locator("#ssh-workspace").scrollIntoViewIfNeeded();
                     await p.shot("09-auth-none-totp-only.png");
                 },
             ],
         ]);
         return { scenario: "auth=none（未启用网站认证）", results };
+    } finally {
+        await p.context.close();
+        await srv.close();
+    }
+}
+
+// ---------------- 场景 E：按需加载、恢复提示、限额与窄屏 ----------------
+async function scenarioUx(browser) {
+    const srv = await createMockServer({ port: 0, authMode: "none", staticDir: DIST, retentionMs: 120000 });
+    const p = await newContextPage(browser, srv.url);
+    const scripts = [];
+    p.page.on("request", (req) => scripts.push(new URL(req.url()).pathname));
+    const loadedXterm = () => scripts.some((path) => /\/assets\/xterm-.*\.js$/.test(path));
+    try {
+        const results = await p.runSteps([
+            [
+                "首屏与详情页不下载 xterm、不建 SSH WS；点击后才加载且仍不建连接",
+                async () => {
+                    await p.page.goto(srv.url);
+                    await p.goDetailViaCard("sg-edge-01");
+                    assert.equal(loadedXterm(), false);
+                    assert.ok(await p.page.locator("#ssh-workspace").isHidden());
+                    await p.page.click("[data-ssh-open]");
+                    await p.page.waitForSelector(".ssh-pane:not([hidden]) [data-totp-form] button:not([disabled])");
+                    assert.equal(loadedXterm(), true);
+                    assert.equal(p.state.sshWsCount, 0);
+                },
+            ],
+            [
+                "刷新后只显示折叠的恢复提示，不自动连接；主动选择后用 TOTP 接管并回放",
+                async () => {
+                    await p.submitFreshTotp();
+                    await p.typeShell('echo "PERSIST_"$((8*8))\n');
+                    await p.expectTermText("PERSIST_64");
+                    const stored = await p.page.evaluate(() => localStorage.getItem("status-ssh-recovery"));
+                    assert.ok(stored && !/token|totp/i.test(stored));
+                    const before = p.state.sshWsCount;
+                    await p.page.reload();
+                    await p.page.waitForSelector("#ssh-workspace.is-collapsed", { state: "visible" });
+                    assert.equal(p.state.sshWsCount, before);
+                    await p.page.click('[data-ssh-action="toggle-collapse"]');
+                    await p.page.click("[data-restore]");
+                    await p.page.waitForSelector(".ssh-pane:not([hidden]) [data-totp-form] button:not([disabled])");
+                    assert.equal(p.state.sshWsCount, before);
+                    await p.submitFreshTotp();
+                    await p.phaseIs("ready");
+                    await p.expectTermText("PERSIST_64");
+                },
+            ],
+            [
+                "收起与切换节点后连接保持，输出继续消费",
+                async () => {
+                    await p.typeShell('sleep 1; echo "LATER_"$((7*7))\n');
+                    await p.page.click('[data-ssh-action="toggle-collapse"]');
+                    await p.page.evaluate(() => (location.hash = ""));
+                    await sleep(1600);
+                    await p.page.evaluate(() => (location.hash = "node/sg-edge-01"));
+                    await p.page.waitForSelector("[data-ssh-action='toggle-collapse']", { state: "visible" });
+                    await p.page.click('[data-ssh-action="toggle-collapse"]');
+                    await p.expectTermText("LATER_49");
+                    await p.phaseIs("ready");
+                },
+            ],
+            [
+                "语言切换保留终端内容；390px 窄屏无横向溢出；8 标签上限给出提示",
+                async () => {
+                    await p.page.click("#lang-toggle");
+                    await p.expectTermText("LATER_49");
+                    await p.page.setViewportSize({ width: 390, height: 800 });
+                    await sleep(300);
+                    const overflow = await p.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+                    assert.ok(overflow <= 1, `horizontal overflow ${overflow}px`);
+                    const clipped = await p.page.evaluate(() => {
+                        const host = document.querySelector(".ssh-pane:not([hidden]) .ssh-xterm-host").getBoundingClientRect();
+                        const screen = document.querySelector(".ssh-pane:not([hidden]) .xterm-screen").getBoundingClientRect();
+                        return screen.right > host.right + 0.5 || screen.bottom > host.bottom + 0.5;
+                    });
+                    assert.equal(clipped, false, "终端字符网格不得超出容器");
+                    await p.page.locator("#ssh-workspace").scrollIntoViewIfNeeded();
+                    await p.shot("10-narrow-en.png");
+                    for (let i = 0; i < 8; i += 1) await p.page.click('.ssh-head__actions [data-ssh-action="new-tab"]');
+                    assert.equal(await p.page.locator('[data-role="tabs"] [role="tab"]').count(), 8);
+                    assert.ok(await p.page.locator('[data-role="limit"]').isVisible());
+                    assert.deepEqual(p.state.pageErrors, []);
+                },
+            ],
+        ]);
+        return { scenario: "交互与恢复", results };
     } finally {
         await p.context.close();
         await srv.close();
@@ -586,12 +680,13 @@ async function scenarioNonRetain(browser) {
                     const logLen = stBefore.openLog.length;
 
                     await postJson(`${srv.url}/__test/drop-ssh`);
-                    await p.phaseIs("auth-failed", 20000);
+                    await p.page.waitForSelector(".ssh-pane:not([hidden]) .ssh-placeholder__error", { timeout: 20000 });
+                    await p.phaseIs("totp");
                     const errText = await p.page.locator(".ssh-pane:not([hidden]) .ssh-placeholder__error").textContent();
                     assert.ok(errText && errText.length > 0);
                     assert.ok(
-                        (await p.page.locator(".ssh-pane:not([hidden]) [data-pane-action='intent-attach']").count()) === 1 &&
-                            (await p.page.locator(".ssh-pane:not([hidden]) [data-pane-action='intent-new']").count()) === 1,
+                        (await p.page.locator(".ssh-pane:not([hidden]) [data-pane-action='totp-attach']").count()) === 1 &&
+                            (await p.page.locator(".ssh-pane:not([hidden]) [data-pane-action='totp-new']").count()) === 1,
                     );
 
                     const stAfter = await getJson(`${srv.url}/__test/state`);
@@ -601,7 +696,7 @@ async function scenarioNonRetain(browser) {
                     assert.ok(newLogs.every((o) => o.result === "auth_failed"));
 
                     // 用户明确选择“新建终端”并输入新 TOTP
-                    await p.page.click(".ssh-pane:not([hidden]) [data-pane-action='intent-new']");
+                    await p.page.click(".ssh-pane:not([hidden]) [data-pane-action='totp-new']");
                     await p.submitFreshTotp();
                     await p.phaseIs("ready");
                     await p.typeShell('echo "FRESH_"$((3*3))\n');
@@ -650,6 +745,7 @@ async function main() {
         suites.push(await runOne(scenarioWebOnly));
         suites.push(await runOne(scenarioAuthDisabled));
         suites.push(await runOne(scenarioNonRetain));
+        suites.push(await runOne(scenarioUx));
     } finally {
         await browser.close();
     }

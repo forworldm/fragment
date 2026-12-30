@@ -1,0 +1,175 @@
+// xterm 适配器：按需加载、顺序写入与 flush、视图替换、尺寸测量。
+// 对外只讲字节与回调；不认识协议、会话或标签页。
+
+const SCROLLBACK = 5000;
+const STALL_MS = 10_000;
+const DEFAULT_SIZE = { cols: 80, rows: 24 };
+
+const THEME = {
+    background: "#24221e",
+    foreground: "#ece6d8",
+    cursor: "#8fbba6",
+    cursorAccent: "#24221e",
+    selectionBackground: "#3d4a42",
+    black: "#2b2925",
+    red: "#e07f6b",
+    green: "#86b79a",
+    yellow: "#dcb15a",
+    blue: "#8fa9d4",
+    magenta: "#c38eb4",
+    cyan: "#7fb9a4",
+    white: "#ece6d8",
+    brightBlack: "#7d7568",
+    brightRed: "#f09380",
+    brightGreen: "#9bd0ad",
+    brightYellow: "#ecc673",
+    brightBlue: "#a8bfe6",
+    brightMagenta: "#d6a6c7",
+    brightCyan: "#97ccb9",
+    brightWhite: "#fbf8f2",
+};
+
+let library = null;
+
+/** 首次打开终端时才下载 xterm；失败后允许重新尝试。 */
+export function loadXterm() {
+    library ??= Promise.all([
+        import("@xterm/xterm"),
+        import("@xterm/addon-fit"),
+        import("@xterm/xterm/css/xterm.css"),
+    ])
+        .then(([xterm, fit]) => ({ Terminal: xterm.Terminal, FitAddon: fit.FitAddon }))
+        .catch((err) => {
+            library = null;
+            throw err;
+        });
+    return library;
+}
+
+export function createTerminal({ onInput, load = loadXterm, isHidden = () => document.hidden }) {
+    const element = document.createElement("div");
+    element.className = "ssh-xterm-host";
+    let lib = null;
+    let term = null;
+    let fitAddon = null;
+    let opened = false;
+    let inputEnabled = false;
+    let disposed = false;
+    let size = DEFAULT_SIZE;
+    let generation = 0;
+    let pending = 0;
+    const waiters = new Set();
+    const encoder = new TextEncoder();
+
+    function build() {
+        term = new lib.Terminal({
+            cursorBlink: true,
+            cursorStyle: "bar",
+            fontFamily:
+                '"SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+            fontSize: 13.5,
+            lineHeight: 1.28,
+            scrollback: SCROLLBACK,
+            theme: THEME,
+            disableStdin: !inputEnabled,
+        });
+        fitAddon = new lib.FitAddon();
+        term.loadAddon(fitAddon);
+        term.onData((data) => onInput(encoder.encode(data)));
+        term.onBinary((data) => onInput(Uint8Array.from(data, (ch) => ch.charCodeAt(0) & 0xff)));
+        opened = false;
+    }
+
+    function destroy() {
+        generation += 1;
+        pending = 0;
+        term?.dispose(); // 同时释放已加载的 addon
+        term = fitAddon = null;
+        element.replaceChildren();
+        for (const waiter of waiters) waiter.done(true);
+    }
+
+    return {
+        element,
+        get isReady() {
+            return term !== null;
+        },
+        async load() {
+            const loaded = await load();
+            if (disposed || term) return;
+            lib = loaded;
+            build();
+        },
+        /** consumed 仅在 xterm 解析完这段字节后调用；视图被替换则丢弃。 */
+        write(bytes, consumed) {
+            if (!term) return;
+            const owner = generation;
+            pending += 1;
+            term.write(bytes, () => {
+                if (owner !== generation) return;
+                pending -= 1;
+                consumed();
+                for (const waiter of waiters) pending === 0 ? waiter.done(true) : waiter.arm();
+            });
+        },
+        /** 已接收输出全部消费后返回 true；长时间无进展返回 false（不丢弃任务）。 */
+        flush() {
+            if (pending === 0) return Promise.resolve(true);
+            return new Promise((resolve) => {
+                let timer;
+                const waiter = {
+                    arm() {
+                        clearTimeout(timer);
+                        timer = setTimeout(
+                            () => (isHidden() ? waiter.arm() : waiter.done(false)),
+                            STALL_MS,
+                        );
+                    },
+                    done(ok) {
+                        clearTimeout(timer);
+                        waiters.delete(waiter);
+                        resolve(ok);
+                    },
+                };
+                waiters.add(waiter);
+                waiter.arm();
+            });
+        },
+        replaceView() {
+            if (!term) return;
+            destroy();
+            build();
+        },
+        /** 仅在容器可见时测量；隐藏时沿用最近一次有效尺寸。 */
+        fit() {
+            if (!term || !element.isConnected || element.offsetWidth === 0) return null;
+            if (!opened) {
+                term.open(element);
+                opened = true;
+            }
+            try {
+                fitAddon.fit();
+            } catch {
+                return null;
+            }
+            const clamp = (n) => Math.min(1000, Math.max(1, n));
+            size = { cols: clamp(term.cols), rows: clamp(term.rows) };
+            return size;
+        },
+        size() {
+            return this.fit() ?? size;
+        },
+        setInputEnabled(enabled) {
+            inputEnabled = enabled;
+            if (term) term.options.disableStdin = !enabled;
+        },
+        focus() {
+            term?.focus();
+        },
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            destroy();
+        },
+    };
+}

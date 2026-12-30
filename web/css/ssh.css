@@ -263,8 +263,9 @@
   animation: pulse 1.4s ease-out infinite;
 }
 
+.ssh-stage[data-phase="disconnected"] .ssh-status__dot,
 .ssh-stage[data-phase="error"] .ssh-status__dot,
-.ssh-stage[data-phase="auth-failed"] .ssh-status__dot {
+.ssh-stage[data-phase="totp"] .ssh-status__dot {
   background: var(--ssh-danger);
 }
 
@@ -310,6 +311,20 @@
   cursor: not-allowed;
 }
 
+.ssh-panes {
+  min-width: 0;
+}
+
+.ssh-limit {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--danger);
+}
+
+.ssh-empty-bar {
+  margin-top: 10px;
+}
+
 .ssh-viewport {
   position: relative;
   height: 390px;
@@ -318,11 +333,12 @@
 
 .ssh-xterm-host {
   height: 100%;
-  padding: 8px 6px 8px 12px;
 }
 
+/* 内边距必须放在 .xterm 上：FitAddon 不扣除父容器的 padding，否则末列/末行被裁掉。 */
 .ssh-xterm-host .xterm {
   height: 100%;
+  padding: 8px 6px 8px 12px;
 }
 
 .ssh-xterm-host .xterm .xterm-viewport {
@@ -497,13 +513,6 @@
   align-items: center;
   gap: 8px;
   margin-top: 14px;
-}
-
-.ssh-progress-line {
-  padding: 14px 16px;
-  font-family: var(--font-mono);
-  font-size: 0.86rem;
-  color: var(--ssh-accent);
 }
 
 @media (max-width: 640px) {

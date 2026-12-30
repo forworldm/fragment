@@ -5,7 +5,6 @@ import {
     fetchMe,
     logout,
     logoutAll,
-    probeWebsiteAuth,
 } from "../web/js/auth/api.js";
 
 function jsonRes(status, body, ct = "application/json") {
@@ -41,17 +40,40 @@ test("401 invalid_credentials / unauthorized 与 403 空体区分清楚", async 
         return true;
     });
 
-    // 未启用认证：/auth/* 返回 403 + 空 body（text/plain 或无 json 头）
-    const disabledMe = async () =>
-        new Response("", { status: 403, headers: { "Content-Type": "text/plain" } });
-    await assert.rejects(fetchMe(undefined, disabledMe), (err) => err.code === "auth_disabled");
-    const probe = await probeWebsiteAuth(disabledMe);
-    assert.equal(probe.state, "disabled"); // 不能当成“需要登录”
+    // 未启用认证：/auth/* 返回 403 + 严格空体
+    const disabled = async () => new Response("", { status: 403 });
+    await assert.rejects(fetchMe(disabled), (err) => err.code === "auth_disabled");
+    const unauth = async () => jsonRes(401, { code: "unauthorized" }, "application/problem+json");
+    await assert.rejects(fetchMe(unauth), (err) => err.code === "unauthorized" && err.status === 401);
+});
 
-    const unauth = async () =>
-        jsonRes(401, { code: "unauthorized" }, "application/problem+json");
-    const p2 = await probeWebsiteAuth(unauth);
-    assert.equal(p2.state, "unauthenticated");
+test("代理返回的 HTML / 空白 403 不能误认成认证未启用", async () => {
+    for (const body of ["<html>forbidden</html>", " "]) {
+        const proxy = async () => new Response(body, { status: 403, headers: { "Content-Type": "text/html" } });
+        await assert.rejects(fetchMe(proxy), (err) => err.code === "http" && err.status === 403);
+    }
+});
+
+test("/me 缺字段或时间非法视为异常响应", async () => {
+    for (const data of [
+        { username: "a" },
+        { username: "a", idle_expires_ms: -1, expires_ms: null },
+        { username: "a", idle_expires_ms: 5, expires_ms: 4 },
+        { username: "", idle_expires_ms: 1, expires_ms: null },
+    ]) {
+        await assert.rejects(fetchMe(async () => jsonRes(200, { data })), (e) => e.code === "bad_response");
+    }
+    const ok = await fetchMe(async () => jsonRes(200, { data: { username: "a", idle_expires_ms: 1, expires_ms: null } }));
+    assert.deepEqual(ok, { username: "a", idleExpiresMs: 1, expiresMs: null });
+});
+
+test("超过 4096 字节的登录体在本地拒绝", async () => {
+    let called = false;
+    await assert.rejects(
+        login("a", "密".repeat(2000), async () => (called = true)),
+        (e) => e.code === "payload_too_large",
+    );
+    assert.equal(called, false);
 });
 
 test("logout 遇到 503 auth_storage_unavailable 绝不当作退出成功", async () => {

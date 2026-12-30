@@ -211,6 +211,10 @@ function toBigUint64(value) {
     if (value === "" || value === null || value === undefined) {
         throw new ProtocolError("Missing output_offset");
     }
+    // 不安全的 Number 已经丢失精度，不能“先失真再转 BigInt”。
+    if (typeof value === "number" && !Number.isSafeInteger(value)) {
+        throw new ProtocolError("output_offset number is not a safe integer");
+    }
     let n;
     try {
         n = BigInt(value);

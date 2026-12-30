@@ -96,5 +96,14 @@ export function createHistoryPanel(panel, getServer) {
     document.addEventListener("pointerdown", (e) => {
         if (!e.target.closest(".canvas")) link.clear();
     });
-    return { sync, relocalize, reload: load };
+    /** 身份变化：中止在途请求并清空曲线，随后由 sync()/reload() 重新加载。 */
+    function clear() {
+        pending?.abort();
+        link = createChartLink();
+        el.charts.replaceChildren();
+        nodeId = undefined;
+        panel.hidden = true;
+    }
+
+    return { sync, relocalize, reload: load, clear };
 }
