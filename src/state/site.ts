@@ -33,6 +33,7 @@ export function useStation() {
       current = snapshot
       const ids = new Set(snapshot.servers.map((n) => n.id))
       archive.limitTo(ids)
+      archive.setPaused(false)
       trace.accept(snapshot.servers, Date.now())
       if (configured) observe(snapshot.servers)
       setFrame(snapshot)
@@ -43,17 +44,18 @@ export function useStation() {
     // Another identity may see other data: start over, and drop what the old one fetched on request.
     restart.current = (clear) => {
       close()
+      archive.setVisible(false)
       if (clear) {
         current = undefined
-        archive.limitTo(new Set())
+        // Wait for the new identity's node list before scheduling old consumers again.
+        archive.setPaused(true)
+        archive.clear()
         trace.accept([], Date.now())
         forget()
         setFrame(undefined)
-      } else {
-        // Requests sent before the sign-in would come back with the old 401.
-        archive.setVisible(false)
-        archive.setVisible(!document.hidden)
       }
+      // Requests sent before the identity changed must not write back with the old result.
+      archive.setVisible(!document.hidden)
       setLink('opening')
       close = connect(accept, setLink)
     }

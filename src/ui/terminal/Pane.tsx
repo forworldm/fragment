@@ -11,21 +11,24 @@ import type { Character } from '../../theatre/characters'
 import { remoteCue } from '../../theatre/remote'
 import { Face } from '../Common'
 import { Gate } from './Gate'
+import { Keys } from './Keys'
 
 interface Props {
   tab: SshTabView
   surface: TerminalSurface<HTMLElement>
   active: boolean
   wide: boolean
+  keys: boolean
   host: Character
   act: (action: SshAction) => void
 }
-export function Pane({ tab, surface, active, wide, host, act }: Props) {
+export function Pane({ tab, surface, active, wide, keys, host, act }: Props) {
   const root = useRef<HTMLElement>(null),
     glass = useRef<HTMLDivElement>(null),
     slot = useRef<HTMLDivElement>(null),
     field = useRef<HTMLInputElement>(null),
-    fit = useRef(() => {})
+    fit = useRef(() => {}),
+    reading = useRef((_value: boolean) => {})
   const [confirming, confirm] = useState(false)
   const { id, phase } = tab
   const asking = phase === 'auth' || tab.form.authMode !== '',
@@ -40,6 +43,25 @@ export function Pane({ tab, surface, active, wide, host, act }: Props) {
   fit.current = () => {
     if (active) act({ type: 'fit', id })
   }
+  reading.current = (value) => act({ type: 'reading', id, value })
+  useEffect(() => {
+    if (!active) return
+    let visible = false, watching = true
+    const update = () => reading.current(visible && !document.hidden)
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!watching) return
+      visible = entry.isIntersecting
+      update()
+    })
+    observer.observe(glass.current!)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      watching = false
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', update)
+      reading.current(false)
+    }
+  }, [id, active])
   useLayoutEffect(() => {
     // Borrowed from the workspace: unmounting only detaches it, the scrollback survives.
     const screen = surface.element
@@ -83,20 +105,21 @@ export function Pane({ tab, surface, active, wide, host, act }: Props) {
       id={'tty-pane-' + id}
       className={'tty-pane is-' + sshTone(phase)}
       data-phase={phase}
+      data-working={tab.working}
       role="tabpanel"
       aria-labelledby={'tty-tab-' + id}
       hidden={!active}
     >
       <div className="tty-bar">
         <span className="tty-face" aria-hidden="true">
-          <Face person={host} />
+          <Face person={host} pose={tab.working ? 'work' : 'idle'} />
         </span>
         <div className="tty-state">
           <span role="status">
             <i />
             {sshStatus(tab)}
           </span>
-          <em>
+          <em title={host.name + '：' + cue.line}>
             {host.name}：{cue.line}
           </em>
         </div>
@@ -107,6 +130,9 @@ export function Pane({ tab, surface, active, wide, host, act }: Props) {
         )}
         {phase === 'retry_wait' && (
           <span className="tty-signal" role="img" aria-label={`本轮还可重连 ${left} 次`}>
+            <small aria-hidden="true">
+              重连余 {left}/{RETRY_LIMITS.maxRunAttempts}
+            </small>
             {Array.from({ length: RETRY_LIMITS.maxRunAttempts }, (_, i) => (
               <i key={i} className={i < left ? 'on' : ''} />
             ))}
@@ -191,6 +217,9 @@ export function Pane({ tab, surface, active, wide, host, act }: Props) {
           </div>
         )}
       </div>
+      {keys && (
+        <Keys id={id} enabled={active && phase === 'ready' && !asking} act={act} focus={surface.focus} />
+      )}
     </section>
   )
 }

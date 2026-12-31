@@ -5,6 +5,28 @@ export interface Cue {
   pose: Pose
   line: string
 }
+/** The study consumes only presentation cues and node totals, not terminal forms or sessions. */
+export interface RoomRemote {
+  tabs: number
+  live: number
+  working: boolean
+  cue: { key: string; line: string } | null
+}
+export function roomRemote(tabs: SshTabView[], activeId: string | null): RoomRemote {
+  const tab = tabs.find((tab) => tab.id === activeId)
+  return {
+    tabs: tabs.length,
+    live: tabs.filter((tab) => tab.phase === 'ready').length,
+    working: tabs.some((tab) => tab.working),
+    cue:
+      tab && ['ready', 'retry_wait', 'disconnected', 'ended'].includes(tab.phase)
+        ? {
+            key: `${tab.id}:${tab.phase}:${tab.sessionId}:${tab.error}:${tab.form.error}`,
+            line: remoteCue(tab).line,
+          }
+        : null,
+  }
+}
 const cue = (pose: Pose, line: string): Cue => ({ pose, line })
 const refusals: Record<string, Cue> = {
   auth_failed: cue('idle', '这个码不对，等它换一个再报给我。'),

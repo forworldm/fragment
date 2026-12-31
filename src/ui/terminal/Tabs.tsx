@@ -93,7 +93,8 @@ export function Tabs({ tabs, activeId, act }: Props) {
                 aria-selected={on}
                 aria-controls={'tty-pane-' + tab.id}
                 aria-keyshortcuts="F2"
-                title={`${tabName(tab)} · ${sshStatus(tab)}\n双击或按 F2 重命名，← → 切换标签`}
+                title={`${tabName(tab)} · ${sshStatus(tab)}${tab.unread ? ' · 有新输出' : ''}\n双击或按 F2 重命名，← → 切换标签`}
+                aria-label={`${tabName(tab)}${tab.unread ? '，有新输出' : ''}`}
                 onClick={() => {
                   finish(true)
                   act({ type: 'select', id: tab.id })
@@ -103,6 +104,11 @@ export function Tabs({ tabs, activeId, act }: Props) {
               >
                 <i />
                 <span dir="auto">{tabName(tab)}</span>
+                {tab.unread && (
+                  <b className="tty-unread" aria-hidden="true">
+                    新
+                  </b>
+                )}
               </button>
             )}
             <button

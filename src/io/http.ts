@@ -3,6 +3,14 @@ import { defaults, type Settings } from '../contract/site'
 
 export const base = '/api/v1/'
 export const root = base + 'nodes'
+const denied = new Set<() => void>()
+/** Protected HTTP requests report refusal; identity policy belongs to the visit coordinator. */
+export function onRequestDenied(listener: () => void) {
+  denied.add(listener)
+  return () => {
+    denied.delete(listener)
+  }
+}
 function positions(raw: unknown) {
   if (typeof raw !== 'string') return raw || {}
   if (raw.trim().startsWith('{')) {
@@ -33,11 +41,20 @@ export class RequestError extends Error implements Issue {
     super(code)
   }
 }
-async function json(path: string, signal: AbortSignal) {
+async function json(path: string, signal: AbortSignal, protectedRequest = false) {
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)])
   const response = await fetch(path, {
     cache: 'no-store',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    signal: requestSignal,
   })
+  if (protectedRequest && response.status === 401 && !requestSignal.aborted)
+    denied.forEach((listener) => {
+      try {
+        listener()
+      } catch (err) {
+        console.error(err)
+      }
+    })
   const type = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()
   if (!response.ok) {
     const problem = type === 'application/problem+json' ? await response.json().catch(() => null) : null
@@ -82,7 +99,7 @@ export function snapshot(payload: unknown): Snapshot {
   }
   return raw
 }
-export const poll = async (signal: AbortSignal) => snapshot(await json(root + '/stats', signal))
+export const poll = async (signal: AbortSignal) => snapshot(await json(root + '/stats', signal, true))
 export function historyUrl(q: RequestKey, end: number) {
   const { id, kind, hours, window, target } = q
   const max = kind === 'traffic' ? 72 : kind === 'traffic/days' ? 8760 : kind === 'availability' ? 2160 : 1440
@@ -110,7 +127,7 @@ export async function history<K extends Kind>(
   end: number,
   signal: AbortSignal,
 ): Promise<History<K>> {
-  const body = (await json(historyUrl(q, end), signal)) as History<K>
+  const body = (await json(historyUrl(q, end), signal, true)) as History<K>
   const data = body?.data,
     meta = body?.meta
   if (

@@ -121,7 +121,7 @@ export class HomeScene {
   private ownerBox: Rect | null = null
   private bubbles = new Map<'owner' | 'guest' | 'muse', Bubble>()
   lamps: (Lamp | null)[] = []
-  remote = { tabs: 0, live: false }
+  remote = { tabs: 0, live: 0, working: false }
   reduced = false
   private boxes: [Spot, Rect][] = []
 
@@ -394,13 +394,15 @@ export class HomeScene {
       const { tabs, live } = this.remote
       if (tabs) {
         const top = c.y + c.h - 20,
-          tint = live ? '#86d6a8' : '#f2c37e'
+          working = live > 0 && this.remote.working,
+          blink = working ? 0.36 : 1.2,
+          tint = working ? '#c3ffe0' : live ? '#86d6a8' : '#f2c37e'
         ctx.fillStyle = '#08121f'
         ctx.fillRect(c.x, top, c.w, 20)
         ctx.fillStyle = tint
         ctx.fillRect(c.x, top, 3, 20)
-        text(ctx, live ? 'SSH 已连接' : 'SSH 待连接', c.x + 11, top + 10, 11, tint, 'left', MONO, 600)
-        if (live && (this.reduced || t % 1.2 < 0.7)) ctx.fillRect(c.x + c.w - 15, top + 5, 6, 10)
+        text(ctx, live ? `SSH 已连接 ${live}` : 'SSH 待连接', c.x + 11, top + 10, 11, tint, 'left', MONO, 600)
+        if (live && (this.reduced || t % blink < blink * 0.6)) ctx.fillRect(c.x + c.w - 15, top + 5, 6, 10)
       }
     })
   }

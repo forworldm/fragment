@@ -20,6 +20,7 @@ export class Archive {
   private version = 0
   private active = 0
   private enabled = true
+  private paused = false
   private pending = false
   private unavailableUntil = 0
   constructor(private request = history) {}
@@ -47,13 +48,11 @@ export class Archive {
       const key = identity(query)
       if (!this.jobs.has(key)) this.jobs.set(key, { query, users: 0, last: 0, result: waiting })
     }
-    for (const key of keys) this.jobs.get(key)!.users++
+    const leased = [...keys].map((key) => this.jobs.get(key)!)
+    for (const job of leased) job.users++
     this.tick()
     return () => {
-      for (const key of keys) {
-        const job = this.jobs.get(key)
-        if (job) job.users--
-      }
+      for (const job of leased) job.users--
       // Keep shared requests alive across a React effect replacement.
       queueMicrotask(() => this.trim())
     }
@@ -81,6 +80,12 @@ export class Archive {
     if (!on) this.jobs.forEach((job) => this.cancel(job))
     else this.refresh()
   }
+  /** Data-owner suspension survives page visibility changes until usable data returns. */
+  setPaused(on: boolean) {
+    this.paused = on
+    if (on) this.jobs.forEach((job) => this.cancel(job))
+    else this.tick()
+  }
   refresh(list?: RequestKey[]) {
     const keys = list && new Set(list.map(identity))
     this.unavailableUntil = 0
@@ -89,8 +94,18 @@ export class Archive {
     })
     this.tick()
   }
+  /** Discard identity-specific results without revoking the mounted consumers' leases. */
+  clear() {
+    for (const job of this.jobs.values()) {
+      this.cancel(job)
+      job.result = waiting
+      job.last = 0
+    }
+    this.unavailableUntil = 0
+    this.notify()
+  }
   tick = () => {
-    if (!this.enabled) return
+    if (!this.enabled || this.paused) return
     const now = Date.now()
     for (const job of this.jobs.values()) {
       if (!job.users || job.controller || now - job.last < lifetime(job.query)) continue

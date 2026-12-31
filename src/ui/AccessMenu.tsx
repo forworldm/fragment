@@ -85,7 +85,10 @@ export function AccessMenu({ state, settings, login, logout, refresh, clear }: P
     }
   }, [open])
   useEffect(() => {
-    if (open) (first.current ?? panel.current)?.focus({ preventScroll: true })
+    if (open) {
+      refresh()
+      ;(first.current ?? panel.current)?.focus({ preventScroll: true })
+    }
   }, [open])
   useEffect(() => confirm(false), [state.kind])
   useEffect(() => {
@@ -103,9 +106,10 @@ export function AccessMenu({ state, settings, login, logout, refresh, clear }: P
     e.preventDefault()
     if (state.busy) return
     const owner = visit.current,
-      ok = await login(username, password)
+      pending = login(username, password)
     setPassword('')
     setReveal(false)
+    const ok = await pending
     if (ok) stamp(true)
     if (owner !== visit.current) return
     if (ok) close(true)
@@ -127,8 +131,14 @@ export function AccessMenu({ state, settings, login, logout, refresh, clear }: P
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
           <path d="M9 3.5h6M12 3.5V7M5 7h14v13.5H5z" />
-          <circle cx="12" cy="12" r="2.1" />
-          <path d="M8.4 17.4c.7-1.6 2-2.4 3.6-2.4s2.9.8 3.6 2.4" />
+          {signed ? (
+            <path d="m8.5 13 2.5 2.5 4.5-5" />
+          ) : (
+            <>
+              <circle cx="12" cy="12" r="2.1" />
+              <path d="M8.4 17.4c.7-1.6 2-2.4 3.6-2.4s2.9.8 3.6 2.4" />
+            </>
+          )}
         </svg>
         <span>{stamped ? '签到成功' : name}</span>
       </button>
@@ -152,8 +162,12 @@ export function AccessMenu({ state, settings, login, logout, refresh, clear }: P
               <p className="ac-say">{line}</p>
               {settings.show_char === 'on' && (
                 <div className="ac-face" data-gaze={gaze} aria-hidden="true">
-                  <img src={portrait(settings, false)} alt="" />
-                  <img src={portrait(settings, true)} alt="" />
+                  <img src={portrait(settings, false)} data-builtin={!settings.char_url} alt="" />
+                  <img
+                    src={portrait(settings, true)}
+                    data-builtin={!settings.char_awake_url && !settings.char_url}
+                    alt=""
+                  />
                 </div>
               )}
               <button type="button" className="ac-x" aria-label="关闭" onClick={() => close(true)}>

@@ -64,9 +64,10 @@ export function Gate({ tab, act, field }: Props) {
           {text.submit}
         </button>
         <div className={'tty-ticks' + (text.dialing ? ' is-dialing' : '')} aria-hidden="true">
-          {Array.from({ length: SSH_MAX_TOTP_BYTES }, (_, i) => (
+          {Array.from({ length: 6 }, (_, i) => (
             <i key={i} className={i < code.length ? 'on' : ''} />
           ))}
+          {code.length > 6 && <small>已输入 {code.length} 位</small>}
         </div>
       </form>
       {tab.form.error && (

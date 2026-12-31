@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import type { SshAction } from '../../contract/terminal'
+import { SSH_FONT_SIZES, type SshAction } from '../../contract/terminal'
 import { base } from '../../io/http'
 import { buildSshUrl } from '../../io/terminal/protocol'
 import { createHintStore } from '../../platform/hints'
+import { get, put } from '../../platform/storage'
 import { createXtermTerminal } from '../../platform/xterm'
 import { createSshSession } from './session'
 import { createSshWorkspace, type SshWorkspace } from './workspace'
@@ -12,6 +13,10 @@ let instance: SshWorkspace<HTMLElement> | null = null
 let palette: Palette = {}
 let version = 0
 let recent = ''
+let summon = 0
+let requested = ''
+let fontSize = 13
+let keys = false
 const opened = new Set<string>(),
   folded = new Map<string, boolean>(),
   refused = new Set<string>(),
@@ -23,9 +28,11 @@ function changed() {
 /** Created on first use: importing this module touches neither the page nor storage. */
 function workspace() {
   if (instance) return instance
+  const savedSize = Number(get('tty-font'))
+  fontSize = SSH_FONT_SIZES.includes(savedSize) ? savedSize : 13
   instance = createSshWorkspace<HTMLElement>({
     hints: createHintStore({ apiBase: new URL(base, location.href).href }),
-    createTerminal: (events) => createXtermTerminal(events, { theme: palette }),
+    createTerminal: (events) => createXtermTerminal(events, { theme: palette, fontSize }),
     createSession: ({ nodeId, ...options }) =>
       createSshSession({ ...options, url: buildSshUrl(nodeId, location.href) }),
   })
@@ -48,6 +55,9 @@ export const desk = {
       full = all.size >= all.maxTabs
     return {
       tabs,
+      fontSize,
+      keys,
+      summon: requested === nodeId ? summon : 0,
       hints,
       others: all.tabs().filter((tab) => tab.nodeId !== nodeId),
       activeId: all.activeId(nodeId),
@@ -64,7 +74,12 @@ export const desk = {
       count: tabs.length,
       live: tabs.filter((tab) => tab.phase === 'ready').length,
       retrying: tabs.some((tab) => tab.phase === 'retry_wait'),
-      nodeId: tabs.find((tab) => tab.nodeId === recent)?.nodeId ?? tabs.at(-1)?.nodeId ?? '',
+      unread: tabs.filter((tab) => tab.unread).length,
+      nodeId:
+        tabs.find((tab) => tab.unread)?.nodeId ??
+        tabs.find((tab) => tab.nodeId === recent)?.nodeId ??
+        tabs.at(-1)?.nodeId ??
+        '',
     }
   },
   open(nodeId: string, newTab = false) {
@@ -82,6 +97,33 @@ export const desk = {
     palette = next
     instance?.setTheme(next)
   },
+  /** Focus the target node's first unread tab (if any) and keep navigation intent until mounted. */
+  returnTo(nodeId: string) {
+    const all = workspace(),
+      tab = all.tabs(nodeId).find((item) => item.unread)
+    requested = recent = nodeId
+    summon++
+    opened.add(nodeId)
+    folded.set(nodeId, false)
+    if (tab) all.select(tab.id)
+    else changed()
+  },
+  consumeReveal(nodeId: string) {
+    if (requested !== nodeId) return false
+    requested = ''
+    return true
+  },
+  toggleKeys() {
+    keys = !keys
+    changed()
+  },
+  zoom(step: number) {
+    const index = Math.max(0, Math.min(SSH_FONT_SIZES.length - 1, SSH_FONT_SIZES.indexOf(fontSize) + step))
+    fontSize = SSH_FONT_SIZES[index]
+    put('tty-font', String(fontSize))
+    instance?.setFontSize(fontSize)
+    changed()
+  },
   act(nodeId: string, action: SshAction) {
     const all = workspace()
     switch (action.type) {
@@ -96,6 +138,10 @@ export const desk = {
         return all.dismissHint(action.sessionId)
       case 'rename':
         return all.rename(action.id, action.name)
+      case 'input':
+        return all.send(action.id, action.text)
+      case 'reading':
+        return all.setReading(action.id, action.value)
       case 'form':
         return all.showForm(action.id, action.mode)
       case 'submit':

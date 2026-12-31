@@ -19,6 +19,7 @@ import {
 import { useHistory, useShifts } from '../state/history'
 import { useChoice } from '../state/site'
 import { useDesk } from '../state/terminal'
+import { roomRemote } from '../theatre/remote'
 import { HeaderArt, Tags } from '../ui/Common'
 import { Home } from '../ui/Home'
 import { showTerminal } from '../ui/terminal/reveal'
@@ -172,8 +173,7 @@ export default function Detail({
               moving,
               dark,
               duty: settings.duty_room === 'on',
-              remote: tabs.find((tab) => tab.id === activeId) ?? null,
-              tabs: tabs.length,
+              remote: roomRemote(tabs, activeId),
               connect,
             }}
           />

@@ -15,6 +15,59 @@
 .tty-chip.is-live i {
   background: var(--signal-good, #2f9a6b);
 }
+.tty-chip b {
+  font: inherit;
+}
+.tty-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--key);
+  color: var(--bg);
+  font: 10px/1.4 var(--fc);
+}
+.tty-tools {
+  margin-right: 6px;
+}
+.tty-tools output {
+  min-width: 4ch;
+  color: var(--ink3);
+  font: 11px var(--fm);
+  text-align: center;
+}
+.tty-act button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tty-act button[aria-pressed='true'] {
+  border-color: var(--key);
+}
+.tty-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 10px;
+  border-top: 1px solid rgba(184, 216, 255, 0.16);
+}
+.tty-keys button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid rgba(184, 216, 255, 0.24);
+  background: rgba(184, 216, 255, 0.07);
+  color: #dbe7f3;
+  font: 12px var(--fm);
+  touch-action: manipulation;
+}
+.tty-keys button:disabled {
+  opacity: 0.4;
+}
+.tty-keys button:enabled:active {
+  background: rgba(184, 216, 255, 0.25);
+}
 
 .tty {
   --tty-edge: color-mix(in srgb, var(--key) 34%, var(--tty));
@@ -209,7 +262,7 @@
   height: 34px;
   overflow: hidden;
   border-radius: 50%;
-  background: rgba(228, 236, 245, 0.92);
+  background: color-mix(in srgb, var(--key) 12%, var(--bg-1, var(--paper)));
 }
 .tty-face svg {
   display: block;
@@ -248,6 +301,12 @@
   align-items: flex-end;
   gap: 3px;
   height: 18px;
+}
+.tty-signal small {
+  margin-right: 4px;
+  color: #f2c37e;
+  font: 11px var(--fm);
+  white-space: nowrap;
 }
 .tty-signal i {
   width: 4px;
@@ -374,9 +433,9 @@
 .tty-door figcaption {
   position: relative;
   padding: 8px 12px;
-  border-left: 3px solid var(--cyan);
-  background: #fff;
-  color: #26384c;
+  border-left: 3px solid var(--key);
+  background: var(--bg-1, var(--paper));
+  color: var(--ink);
   font: 12px/1.6 var(--fc);
 }
 .tty-door figcaption::after {
@@ -385,7 +444,7 @@
   bottom: -7px;
   left: calc(50% - 6px);
   border: 7px solid transparent;
-  border-top-color: #fff;
+  border-top-color: var(--bg-1, var(--paper));
   border-bottom: 0;
 }
 .tty-gate {
@@ -435,8 +494,15 @@
 }
 .tty-ticks {
   display: flex;
+  align-items: center;
   grid-column: 1 / -1;
   gap: 3px;
+}
+.tty-ticks small {
+  margin-left: 4px;
+  color: var(--ink3);
+  font: 11px var(--fm);
+  white-space: nowrap;
 }
 .tty-ticks i {
   flex: 1;
@@ -504,6 +570,26 @@ html[data-tty='wide'] main {
   animation: none;
 }
 @media (max-width: 680px) {
+  .tty-keys {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .tty-keys button {
+    flex: none;
+  }
+  .tty-state {
+    flex-basis: calc(100% - 48px);
+  }
+  .tty-state em {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tty-bar .tty-act code {
+    display: none;
+  }
   .tty-h {
     padding: 12px;
   }
@@ -549,7 +635,7 @@ html[data-tty='wide'] main {
   }
 }
 @media (max-width: 480px) {
-  .tty-chip {
+  .tty-chip-label {
     display: none;
   }
 }

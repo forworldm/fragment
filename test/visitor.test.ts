@@ -6,7 +6,7 @@ import { accessError, greeting, remaining } from '../src/art/access'
 import { sshError, sshStatus, sshTone, terminalPalette } from '../src/art/terminal'
 import { emptyPaneForm } from '../src/domain/terminal/form'
 import { problem } from '../src/art/format'
-import { remoteCue } from '../src/theatre/remote'
+import { remoteCue, roomRemote } from '../src/theatre/remote'
 
 const visitor = (patch: Partial<AuthState> = {}): AuthState => ({
   kind: 'anonymous',
@@ -36,7 +36,29 @@ const tab = (patch: Partial<SshTabView> = {}): SshTabView => ({
   form: emptyPaneForm(),
   loading: false,
   loadFailed: false,
+  unread: false,
+  working: false,
   ...patch,
+})
+test('the study totals belong to the node while cue identity belongs to the selected tab', () => {
+  const ready = tab({ phase: 'ready', working: true })
+  const auth = tab({ id: 't2' })
+  const waiting = roomRemote([ready, auth], 't2')
+  assert.deepEqual([waiting.tabs, waiting.live, waiting.working, waiting.cue], [2, 1, true, null])
+  const a = roomRemote([ready, tab({ id: 't2', phase: 'ready' })], 't1')
+  const b = roomRemote([ready, tab({ id: 't2', phase: 'ready' })], 't2')
+  assert.notEqual(a.cue?.key, b.cue?.key)
+  assert.equal(roomRemote([], null).working, false)
+})
+
+test('same-phase form validation changes the selected resident cue identity and line', () => {
+  const disconnected = tab({ phase: 'disconnected' })
+  const before = roomRemote([disconnected], disconnected.id).cue!
+  const invalid = { ...disconnected, form: { ...disconnected.form, error: 'bad_totp_format' } }
+  const after = roomRemote([invalid], invalid.id).cue!
+  assert.notEqual(after.key, before.key)
+  assert.notEqual(after.line, before.line)
+  assert.equal(after.line, remoteCue(invalid).line)
 })
 
 test('the portrait closes its eyes exactly while a hidden password is being typed or checked', () => {

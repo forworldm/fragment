@@ -2,12 +2,116 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate as turn } from 'node:timers/promises'
 import { query, type RequestKey, type Kind, type History } from '../src/contract/bling'
-import { history, RequestError } from '../src/io/http'
+import { history, onRequestDenied, settings, RequestError } from '../src/io/http'
 import { Archive } from '../src/state/archive'
 
 const packet = (id: string): History<'resources'> => ({
   data: { node_key: id, interval_seconds: 60, points: [] },
   meta: { from_ms: 0, to_ms: 0, generated_at_ms: 0 },
+})
+test('protected HTTP 401 reports identity refusal; config, aborts and other statuses do not', async (t) => {
+  let status = 401,
+    count = 0
+  t.mock.method(globalThis, 'fetch', async () => new Response('', { status }))
+  const stop = onRequestDenied(() => count++)
+  t.after(stop)
+  const signal = new AbortController().signal
+  await settings(signal)
+  assert.equal(count, 0)
+  const request = (signal: AbortSignal) => history(query('n', 'resources', 1), Date.now(), signal)
+  await assert.rejects(request(signal), { status: 401 })
+  assert.equal(count, 1)
+  await assert.rejects(request(AbortSignal.abort()))
+  assert.equal(count, 1)
+  status = 403
+  await assert.rejects(request(signal), { status: 403 })
+  assert.equal(count, 1)
+  stop()
+  status = 401
+  await assert.rejects(request(signal))
+  assert.equal(count, 1)
+})
+
+test('clear retains leases, discards old data and rejects late results across identity changes', async () => {
+  const jobs: { signal: AbortSignal; finish: () => void }[] = []
+  const queue = new Archive(
+    <K extends Kind>(_q: RequestKey<K>, _end: number, signal: AbortSignal) =>
+      new Promise<History<K>>((done) => jobs.push({ signal, finish: () => done(packet('n') as History<K>) })),
+  )
+  const key = query('n', 'resources', 1)
+  const release = queue.acquire([key])
+  queue.setVisible(false)
+  queue.clear()
+  queue.setVisible(true)
+  assert.equal(jobs.length, 2, 'the same consumer is still leased')
+  assert.ok(jobs[0].signal.aborted)
+  jobs[0].finish()
+  await turn()
+  assert.equal(queue.read(key).value, undefined)
+  jobs[1].finish()
+  await turn()
+  assert.deepEqual(queue.read(key).value, packet('n'))
+  queue.setVisible(false)
+  queue.clear()
+  assert.equal(queue.read(key).value, undefined)
+  assert.equal(queue.read(key).issue, undefined)
+  release()
+  await turn()
+})
+
+test('identity reset suspends history across visibility changes until the new node list is accepted', async () => {
+  const jobs: { id: string; signal: AbortSignal; finish: () => void }[] = []
+  const queue = new Archive(
+    <K extends Kind>(q: RequestKey<K>, _end: number, signal: AbortSignal) =>
+      new Promise<History<K>>((done) =>
+        jobs.push({ id: q.id, signal, finish: () => done(packet(q.id) as History<K>) }),
+      ),
+  )
+  const publicKey = query('public', 'resources', 1)
+  const release = queue.acquire([publicKey, query('private', 'resources', 1)])
+  queue.setVisible(false)
+  queue.setPaused(true)
+  queue.clear()
+  queue.setVisible(true)
+  queue.setVisible(false)
+  queue.setVisible(true)
+  queue.refresh()
+  const another = queue.acquire([publicKey])
+  jobs.forEach((job) => {
+    assert.ok(job.signal.aborted)
+    job.finish()
+  })
+  await turn()
+  assert.equal(jobs.length, 2, 'visibility, refresh, leases and cancelled completions cannot resume history')
+  assert.equal(queue.read(publicKey).value, undefined)
+  queue.limitTo(new Set(['public']))
+  queue.setPaused(false)
+  assert.deepEqual(jobs.map((job) => job.id), ['public', 'private', 'public'])
+  jobs[2].finish()
+  await turn()
+  assert.deepEqual(queue.read(publicKey).value, packet('public'))
+  release()
+  another()
+  queue.setVisible(false)
+  await turn()
+})
+
+test('releasing a removed job cannot revoke a replacement job with the same query', async () => {
+  const jobs: AbortSignal[] = []
+  const queue = new Archive(<K extends Kind>(_q: RequestKey<K>, _end: number, signal: AbortSignal) => {
+    jobs.push(signal)
+    return new Promise<History<K>>(() => {})
+  })
+  const key = query('n', 'resources', 1)
+  const old = queue.acquire([key])
+  queue.limitTo(new Set())
+  const next = queue.acquire([key])
+  old()
+  await turn()
+  assert.equal(jobs[1].aborted, false)
+  next()
+  await turn()
+  assert.equal(jobs[1].aborted, true)
 })
 test('M01 M07: bounded, deduplicated, abortable and hidden-safe leases', async () => {
   const jobs: Array<{ finish: () => void; signal: AbortSignal; id: string }> = []

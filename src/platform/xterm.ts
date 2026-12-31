@@ -65,7 +65,8 @@ export function createXtermTerminal(
   {
     load = loadXterm,
     theme = {},
-  }: { load?: () => Promise<XtermLibrary>; theme?: Readonly<Record<string, string>> } = {},
+    fontSize = 13,
+  }: { load?: () => Promise<XtermLibrary>; theme?: Readonly<Record<string, string>>; fontSize?: number } = {},
 ): TerminalAdapter<HTMLElement> {
   const element = document.createElement('div')
   element.className = 'tty-screen'
@@ -88,7 +89,7 @@ export function createXtermTerminal(
       cursorBlink: true,
       cursorStyle: 'block',
       fontFamily: `${FONT}, ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace`,
-      fontSize: 13,
+      fontSize,
       lineHeight: 1.2,
       scrollback: SSH_SCROLLBACK,
       theme: palette,
@@ -211,6 +212,10 @@ export function createXtermTerminal(
     setTheme(next) {
       palette = { ...next }
       if (term) term.options.theme = palette
+    },
+    setFontSize(next) {
+      fontSize = next
+      if (term) term.options.fontSize = next
     },
     dispose() {
       if (disposed) return

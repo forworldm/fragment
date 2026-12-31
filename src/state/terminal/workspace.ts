@@ -11,18 +11,22 @@ import {
   type TerminalAdapter,
   type TerminalEvents,
   type TerminalSurface,
+  type Timers,
 } from '../../contract/terminal'
 import { normalizeTabName, sanitizeTitle } from '../../contract/hints'
 import { emptyPaneForm, syncPaneForm } from '../../domain/terminal/form'
 import type { HintStore } from '../../platform/hints'
 import { utf8Length } from '../../io/terminal/protocol'
 import type { SessionOptions, SshSession } from './session'
+import { SYSTEM_TIMERS } from '../../io/terminal/connection'
+import { createOutputActivity } from './activity'
 
 export interface WorkspaceOptions<E> {
   createTerminal: (events: TerminalEvents) => TerminalAdapter<E>
   createSession: (options: Omit<SessionOptions, 'url'> & { nodeId: string }) => SshSession
   hints: HintStore
   maxTabs?: number
+  timers?: Timers
 }
 
 interface Tab<E> {
@@ -45,6 +49,7 @@ export function createSshWorkspace<E>({
   createSession,
   hints,
   maxTabs = SSH_MAX_TABS,
+  timers = SYSTEM_TIMERS,
 }: WorkspaceOptions<E>) {
   const tabs = new Map<string, Tab<E>>()
   const selected = new Map<string, string>()
@@ -53,6 +58,8 @@ export function createSshWorkspace<E>({
   let nextId = 0
 
   const emit = () => listeners.forEach((listener) => listener())
+  const activity = createOutputActivity(timers, emit)
+  const encoder = new TextEncoder()
   const all = (nodeId?: string) =>
     [...tabs.values()].filter((tab) => nodeId === undefined || tab.nodeId === nodeId)
   const activeTab = (nodeId: string) => tabs.get(selected.get(nodeId) ?? '') ?? all(nodeId)[0] ?? null
@@ -74,6 +81,8 @@ export function createSshWorkspace<E>({
   function track(tab: Tab<E>): void {
     const state = tab.session.snapshot()
     const { sessionId, phase } = state
+    // Losing the transport stops activity without discarding output still waiting to be read.
+    if (phase !== 'ready' && phase !== 'replaying') activity.stop(tab.id)
     const changed = sessionId !== tab.savedSessionId
     if (changed && tab.savedSessionId) {
       if (sessionId) {
@@ -129,12 +138,15 @@ export function createSshWorkspace<E>({
       nodeId,
       terminal: tab.terminal,
       sessionId,
+      onOutput: () => activity.output(id),
+      onViewReset: () => activity.reset(id),
       onChange: () => {
         if (tabs.has(id)) track(tab)
       },
     })
     tab.form = syncPaneForm(emptyPaneForm(), tab.session.snapshot())
     tabs.set(id, tab)
+    activity.add(id)
     selected.set(nodeId, id)
     load(tab)
     return tab
@@ -145,6 +157,7 @@ export function createSshWorkspace<E>({
     if (!tab) return
     saveHint(tab, true) // closing never terminates the remote terminal
     tabs.delete(id)
+    activity.remove(id)
     if (selected.get(tab.nodeId) === id) selected.delete(tab.nodeId)
     tab.session.dispose()
     tab.terminal.dispose()
@@ -164,6 +177,7 @@ export function createSshWorkspace<E>({
     tabs(nodeId?: string): SshTabView[] {
       return all(nodeId).map((tab) => ({
         ...tab.session.snapshot(),
+        ...activity.snapshot(tab.id),
         id: tab.id,
         nodeId: tab.nodeId,
         seq: tab.seq,
@@ -180,6 +194,11 @@ export function createSshWorkspace<E>({
       return terminal ? { element: terminal.element, focus: () => terminal.focus() } : null
     },
     hints: unboundHints,
+    setReading: (id: string, value: boolean) => activity.reading(id, value),
+    send(id: string, text: string) {
+      const tab = tabs.get(id)
+      if (tab?.session.snapshot().phase === 'ready') tab.session.sendInput(encoder.encode(text))
+    },
     /** Focus the node's existing tab, or create one awaiting verification (no connection yet). */
     open(nodeId: string, { newTab = false } = {}): string | null {
       const tab = (newTab ? null : activeTab(nodeId)) ?? createTab(nodeId)
@@ -276,6 +295,9 @@ export function createSshWorkspace<E>({
     },
     setTheme(theme: Readonly<Record<string, string>>) {
       tabs.forEach((tab) => tab.terminal.setTheme?.(theme))
+    },
+    setFontSize(size: number) {
+      tabs.forEach((tab) => tab.terminal.setFontSize?.(size))
     },
     subscribe(listener: () => void) {
       listeners.add(listener)

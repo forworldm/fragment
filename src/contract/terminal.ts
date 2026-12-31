@@ -57,6 +57,8 @@ export const SSH_MAX_TABS = 8
 export const SSH_CONFIRM_MS = 3_000
 export const SSH_SCROLLBACK = 5_000
 export const SSH_FLUSH_STALL_MS = 10_000
+export const SSH_ACTIVITY_MS = 1_500
+export const SSH_FONT_SIZES: readonly number[] = [11, 12, 13, 14, 16, 18]
 export const SSH_DEFAULT_SIZE = { cols: 80, rows: 24 }
 
 export interface Timers {
@@ -142,6 +144,7 @@ export interface TerminalAdapter<E = unknown> extends TerminalPort, TerminalSurf
   load(): Promise<void>
   fit(): TerminalSize | null
   setTheme?(theme: Readonly<Record<string, string>>): void
+  setFontSize?(size: number): void
   dispose(): void
 }
 
@@ -188,6 +191,8 @@ export interface SshTabView extends SessionSnapshot {
   form: PaneForm
   loading: boolean
   loadFailed: boolean
+  unread: boolean
+  working: boolean
 }
 
 /** Every user intent the presentational terminal panel can raise. */
@@ -198,4 +203,6 @@ export type SshAction =
   | { type: 'rename'; id: string; name: string }
   | { type: 'form'; id: string; mode: PaneForm['authMode'] }
   | { type: 'submit'; id: string; code: string }
+  | { type: 'input'; id: string; text: string }
+  | { type: 'reading'; id: string; value: boolean }
   | { type: 'restore' | 'dismiss'; sessionId: string }

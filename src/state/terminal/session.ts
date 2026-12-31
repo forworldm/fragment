@@ -32,6 +32,8 @@ export interface SessionOptions {
   timers?: Timers
   budget?: RetryBudget
   onChange?: () => void
+  onOutput?: () => void
+  onViewReset?: () => void
 }
 
 export interface SshSession {
@@ -59,6 +61,8 @@ export function createSshSession({
   timers = SYSTEM_TIMERS,
   budget = createRetryBudget(timers.now),
   onChange = () => {},
+  onOutput = () => {},
+  onViewReset = () => {},
 }: SessionOptions): SshSession {
   let phase: SessionPhase = 'auth'
   let error = ''
@@ -110,6 +114,7 @@ export function createSshSession({
     viewEpoch += 1
     cursor = accepted = offset
     terminal.replaceView()
+    onViewReset()
   }
 
   /** The cursor only advances over contiguously consumed output. */
@@ -129,6 +134,7 @@ export function createSshSession({
       consumed()
     })
     accepted = end
+    if (bytes.byteLength) onOutput()
   }
 
   function forget(): void {
@@ -315,6 +321,7 @@ export function createSshSession({
       return false
     },
     sendInput(bytes) {
+      if (disposed || phase !== 'ready') return
       if (link?.sendInput(bytes) === 'overflow') {
         notice = 'input_overflow'
         notify()

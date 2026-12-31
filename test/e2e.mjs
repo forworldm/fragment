@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { start, fleet } from './server.mjs'
 
-const browser = await chromium.launch({ args: ['--no-sandbox'] })
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] })
 const server = await start()
 const problems = []
 const wait = async (fn) => {

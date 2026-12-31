@@ -1,6 +1,5 @@
 import { useLayoutEffect, useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import type { Server, Probe } from '../contract/bling'
-import type { SshTabView } from '../contract/terminal'
 import { detailLink } from '../contract/site'
 import { nameOf, percent, groupOf, reach, stats, uptime } from '../domain/signal'
 import { HomeScene } from '../art/home/scene'
@@ -18,7 +17,7 @@ import { ms, pct, runtime, speed } from '../art/format'
 import { MOOD_LABEL, moodOf, trackOf } from '../theatre/behavior'
 import { characterOf } from '../theatre/cast'
 import { listen } from '../theatre/events'
-import { remoteCue } from '../theatre/remote'
+import type { RoomRemote } from '../theatre/remote'
 import { MOMENTS } from '../theatre/script'
 import { moodClass, useScene, useSceneTip } from './Scene'
 
@@ -29,11 +28,10 @@ interface Props {
   moving: boolean
   duty: boolean
   dark: boolean
-  remote: SshTabView | null
-  tabs: number
+  remote: RoomRemote
   connect: () => void
 }
-export function Home({ n, nodes, lines, moving, duty, dark, remote, tabs, connect }: Props) {
+export function Home({ n, nodes, lines, moving, duty, dark, remote, connect }: Props) {
   const { scene, canvas } = useScene(HomeScene, moving),
     tip = useSceneTip('homeTip'),
     pokes = useRef(0)
@@ -76,22 +74,16 @@ export function Home({ n, nodes, lines, moving, duty, dark, remote, tabs, connec
       }),
     [n.id, guest?.id, scene],
   )
-  const phase = remote?.phase,
-    heard = useRef(phase)
+  const { tabs, live, working, cue } = remote,
+    heard = useRef(cue?.key)
   useLayoutEffect(() => {
-    scene.current!.remote = { tabs, live: phase === 'ready' }
-  }, [tabs, phase, scene])
+    scene.current!.remote = { tabs, live, working }
+  }, [tabs, live, working, scene])
   useEffect(() => {
     const before = heard.current
-    heard.current = phase
-    if (
-      online &&
-      remote &&
-      before !== phase &&
-      ['ready', 'retry_wait', 'disconnected', 'ended'].includes(phase!)
-    )
-      scene.current?.say('owner', remoteCue(remote).line)
-  }, [phase])
+    heard.current = cue?.key
+    if (online && cue && before !== cue.key) scene.current?.say('owner', cue.line)
+  }, [cue?.key, cue?.line, online, scene])
   const job = mood === 'idle' ? activity(now, n.id.length, !!guest) : mood
   const doing = {
     offline: '断电了，在沙发上睡着',
@@ -115,6 +107,7 @@ export function Home({ n, nodes, lines, moving, duty, dark, remote, tabs, connec
         ? `CPU ${pct(n.status.resources.cpu.total_pct)} · 内存 ${pct(percent(n, 'memory'), 0)} · 磁盘 ${pct(percent(n, 'disk'), 0)} · ↑ ${speed(rate.tx)} ↓ ${speed(rate.rx)}`
         : '停电，屏幕全黑',
     ],
+    ssh: ['SSH 终端', `${tabs} 个标签 · ${live} 个已连接${working ? ' · 正在接收输出' : ''}`],
     lamps: [
       '网络面板',
       !online ? (

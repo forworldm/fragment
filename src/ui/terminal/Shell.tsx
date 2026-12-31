@@ -1,5 +1,11 @@
 import { type CSSProperties, type Ref } from 'react'
-import type { SshAction, SshHint, SshTabView, TerminalSurface } from '../../contract/terminal'
+import {
+  SSH_FONT_SIZES,
+  type SshAction,
+  type SshHint,
+  type SshTabView,
+  type TerminalSurface,
+} from '../../contract/terminal'
 import { detailLink } from '../../contract/site'
 import { hintTime, tabName } from '../../art/terminal'
 import type { Character } from '../../theatre/characters'
@@ -19,6 +25,10 @@ interface Props {
   limit: number
   wide: boolean
   tint: string
+  fontSize: number
+  keys: boolean
+  zoom: (step: number) => void
+  toggleKeys: () => void
   widen: (on: boolean) => void
   surface: (id: string) => TerminalSurface<HTMLElement> | null
   act: (action: SshAction) => void
@@ -46,23 +56,55 @@ export function Shell(p: Props) {
           </span>
         </div>
         <div className="tty-act">
+          {!folded && (
+            <div className="tty-tools tty-act" role="group" aria-label="终端显示设置">
+              <button type="button" aria-pressed={p.keys} onClick={p.toggleKeys}>
+                辅助按键
+              </button>
+              <button
+                type="button"
+                aria-label="缩小终端字号"
+                disabled={p.fontSize === SSH_FONT_SIZES[0]}
+                onClick={() => p.zoom(-1)}
+              >
+                A−
+              </button>
+              <output aria-label="终端字号">{p.fontSize}px</output>
+              <button
+                type="button"
+                aria-label="放大终端字号"
+                disabled={p.fontSize === SSH_FONT_SIZES.at(-1)}
+                onClick={() => p.zoom(1)}
+              >
+                A+
+              </button>
+            </div>
+          )}
           <button type="button" onClick={() => act({ type: 'new-tab' })}>
             + 新终端
           </button>
           {!folded && tabs.length > 0 && (
-            <button type="button" aria-pressed={p.wide} onClick={() => p.widen(!p.wide)}>
+            <button
+              type="button"
+              aria-pressed={p.wide}
+              title="Shift+Esc 还原窗口"
+              aria-keyshortcuts="Shift+Escape"
+              onClick={() => p.widen(!p.wide)}
+            >
               {p.wide ? '还原' : '铺满窗口'}
             </button>
           )}
-          <button
-            type="button"
-            aria-expanded={!folded}
-            aria-controls="ttyBody"
-            title="收起后连接保持"
-            onClick={() => act({ type: 'collapse', value: !folded })}
-          >
-            {folded ? '展开终端' : '收起终端'}
-          </button>
+          {!p.wide && (
+            <button
+              type="button"
+              aria-expanded={!folded}
+              aria-controls="ttyBody"
+              title="收起后连接保持"
+              onClick={() => act({ type: 'collapse', value: !folded })}
+            >
+              {folded ? '展开终端' : '收起终端'}
+            </button>
+          )}
         </div>
       </header>
       <div id="ttyBody" hidden={folded}>
@@ -114,7 +156,15 @@ export function Shell(p: Props) {
             surface && (
               <Pane
                 key={tab.id}
-                {...{ tab, surface, act, host: p.host, wide: p.wide, active: tab.id === p.activeId && !folded }}
+                {...{
+                  tab,
+                  surface,
+                  act,
+                  keys: p.keys,
+                  host: p.host,
+                  wide: p.wide,
+                  active: tab.id === p.activeId && !folded,
+                }}
               />
             )
           )

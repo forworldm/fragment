@@ -68,6 +68,19 @@ test('xterm write failure settles existing flushes false and never fakes consump
   assert.equal(await h.port.flush(), false, 'failed output must not become resumable')
 })
 
+test('font changes preserve pending output and survive view replacement', async (t) => {
+  const h = await harness(t)
+  h.write()
+  h.port.setFontSize!(16)
+  assert.equal(h.instances[0].options.fontSize, 16)
+  const flushing = h.port.flush()
+  h.instances[0].callbacks[0]()
+  assert.equal(await flushing, true)
+  assert.equal(h.instances.length, 1, 'resizing text never rebuilds the screen')
+  h.port.replaceView()
+  assert.equal(h.instances[1].options.fontSize, 16)
+})
+
 test('view replacement revokes old write/input callbacks and cancels flush waiters', async (t) => {
   const h = await harness(t)
   h.port.setInputEnabled(true)

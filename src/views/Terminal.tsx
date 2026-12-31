@@ -6,6 +6,7 @@ import { terminalPalette } from '../art/terminal'
 import { useDesk } from '../state/terminal'
 import { characterOf } from '../theatre/cast'
 import { Shell } from '../ui/terminal/Shell'
+import { showTerminal } from '../ui/terminal/reveal'
 
 interface Props {
   id: string
@@ -31,10 +32,24 @@ export default function Terminal({ id, nodes, look, dark }: Props) {
     if (!filled) return
     const { dataset } = document.documentElement
     dataset.tty = 'wide'
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !event.shiftKey) return
+      event.preventDefault()
+      event.stopPropagation()
+      widen(false)
+    }
+    window.addEventListener('keydown', leave, true)
     return () => {
       delete dataset.tty
+      window.removeEventListener('keydown', leave, true)
     }
   }, [wide, filled])
+  useEffect(() => {
+    if (view.summon && view.visible && !view.folded && desk.consumeReveal(id)) showTerminal()
+  }, [desk, id, view.summon, view.visible, view.folded])
+  useLayoutEffect(() => {
+    if (view.activeId && !view.folded) desk.act(id, { type: 'fit', id: view.activeId })
+  }, [desk, id, view.activeId, view.folded, view.fontSize, view.keys])
   if (!view.visible) return null
   return (
     <Shell
@@ -46,6 +61,10 @@ export default function Terminal({ id, nodes, look, dark }: Props) {
       elsewhere={view.others.length}
       folded={view.folded}
       limit={view.limit}
+      fontSize={view.fontSize}
+      keys={view.keys}
+      zoom={desk.zoom}
+      toggleKeys={desk.toggleKeys}
       surface={desk.workspace().surface}
       act={(action) => desk.act(id, action)}
     />

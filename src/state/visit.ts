@@ -1,47 +1,82 @@
 import { useEffect } from 'react'
-import type { Link } from '../contract/site'
+import { onRequestDenied } from '../io/http'
 import { observePageLifecycle } from '../platform/lifecycle'
 import { access, onAccess, watchAccess } from './access'
 import { desk } from './terminal'
 
+/** Edges are recorded before notifying other stores, so nested notifications cannot repeat checks. */
+export function createVisitCoordinator(
+  identity: Pick<typeof access, 'state' | 'refresh'>,
+  terminals: Pick<
+    ReturnType<typeof desk.workspace>,
+    'tabs' | 'pauseRecovery' | 'resumeAfterLogin' | 'disconnectAll'
+  >,
+  reload: (clear: boolean) => void,
+) {
+  let kind = identity.state.kind,
+    mutating = identity.state.busy,
+    expired = false,
+    retrying = false,
+    disposed = false
+  let refused = new Set<string>()
+  async function verify() {
+    if (disposed) return
+    // Refusals cannot invalidate an identity already known to be absent or disabled.
+    if (identity.state.kind === 'authenticated' || identity.state.kind === 'unknown') await identity.refresh()
+    // A later retry edge must still pause when expiry was confirmed by an earlier check.
+    if (!disposed && expired) terminals.pauseRecovery()
+  }
+  return {
+    verify,
+    identityChanged() {
+      const previous = kind
+      const wasMutating = mutating
+      kind = identity.state.kind
+      mutating = identity.state.busy
+      if (previous === kind) return
+      if (previous === 'authenticated' && kind === 'anonymous') {
+        expired = true
+        terminals.pauseRecovery()
+      } else if (kind === 'authenticated' && expired) {
+        expired = false
+        if (!wasMutating) {
+          terminals.resumeAfterLogin()
+          reload(false)
+        }
+      }
+    },
+    confirmed(event: 'login' | 'logout') {
+      expired = false
+      if (event === 'login') terminals.resumeAfterLogin()
+      else terminals.disconnectAll({ clearToken: true, reason: 'signed_out' })
+      reload(event === 'logout')
+    },
+    terminalsChanged() {
+      const tabs = terminals.tabs()
+      const waiting = tabs.some((tab) => tab.phase === 'retry_wait')
+      const failures = new Set(tabs.filter((tab) => tab.error === 'ws_failed').map((tab) => tab.id))
+      const check = (waiting && !retrying) || [...failures].some((id) => !refused.has(id))
+      retrying = waiting
+      refused = failures
+      if (check) void verify()
+    },
+    dispose() {
+      disposed = true
+    },
+  }
+}
+
 /** The only place where identity, terminals and node data meet. None of them knows the others. */
-export function useVisit(link: Link, reload: (clear: boolean) => void) {
+export function useVisit(reload: (clear: boolean) => void) {
   useEffect(() => {
     const terminals = desk.workspace()
-    let kind = access.state.kind,
-      expired = false,
-      retrying = false
-    // A refused upgrade hides its HTTP status, so ask who we are before spending the retry budget.
-    async function verify() {
-      if (!desk.summary().retrying) return
-      if (access.state.kind === 'authenticated') await access.refresh()
-      if (expired) terminals.pauseRecovery()
-    }
+    const visit = createVisitCoordinator(access, terminals, reload)
     const cleanups = [
       // A passive expiry pauses recovery only. Screens, tokens and readings stay.
-      watchAccess(() => {
-        const previous = kind
-        kind = access.state.kind
-        if (previous === kind) return
-        if (previous === 'authenticated' && kind === 'anonymous') {
-          expired = true
-          void verify()
-        } else if (kind === 'authenticated' && expired) {
-          expired = false
-          terminals.resumeAfterLogin()
-        }
-      }),
-      onAccess((event) => {
-        expired = false
-        if (event === 'login') terminals.resumeAfterLogin()
-        else terminals.disconnectAll({ clearToken: true, reason: 'signed_out' })
-        reload(event === 'logout')
-      }),
-      desk.watch(() => {
-        const before = retrying
-        retrying = desk.summary().retrying
-        if (retrying && !before) void verify()
-      }),
+      watchAccess(visit.identityChanged),
+      onAccess(visit.confirmed),
+      desk.watch(visit.terminalsChanged),
+      onRequestDenied(() => void visit.verify()),
       observePageLifecycle({
         onOnline: () => terminals.wake(),
         onVisible: () => access.refreshIfStale(),
@@ -54,10 +89,9 @@ export function useVisit(link: Link, reload: (clear: boolean) => void) {
       }),
     ]
     void access.refresh()
-    return () => cleanups.forEach((stop) => stop())
+    return () => {
+      visit.dispose()
+      cleanups.forEach((stop) => stop())
+    }
   }, [])
-  // A 401 on the snapshot is the server's word on the identity: refresh the badge, never open a prompt.
-  useEffect(() => {
-    if (link === 'denied') void access.refresh()
-  }, [link])
 }

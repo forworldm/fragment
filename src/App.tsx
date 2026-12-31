@@ -28,9 +28,12 @@ export default function App() {
   const { settings, nodes, link, loaded, updated, configured, now } = station
   const appearance = useAppearance(settings),
     { moving, dark, look, reduced } = appearance
-  useVisit(link, station.reload)
-  const targets = useTargets(nodes, settings)
   const [selected, poster] = useState<string | null>(null)
+  useVisit((clear) => {
+    if (clear) poster(null)
+    station.reload(clear)
+  })
+  const targets = useTargets(nodes, settings)
   const node = nodes.find((n) => n.id === route.id),
     dialog = nodes.find((n) => n.id === selected)
   const page = route.page === 'duty' && settings.duty_room === 'off' ? 'dashboard' : route.page
@@ -109,7 +112,7 @@ export default function App() {
       <Boot {...{ settings, nodes, loaded, reduced, configured }} />
       <Ambient />
       <Header {...{ settings, page, appearance, link, updated }}>
-        <Visitor settings={settings} />
+        <Visitor settings={settings} nodes={nodes} />
       </Header>
       <main>
         {loaded && (link === 'lost' || link === 'denied') && (
