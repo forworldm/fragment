@@ -144,7 +144,9 @@ onBeforeUnmount(() => {
             {{ confirming ? '确认退出全部会话？' : '退出全部会话' }}
           </button>
         </div>
-        <p v-if="state.error" class="error" :class="{ shake }" role="alert" @animationend="shake = false">{{ authErrorText(state.error) }}</p>
+        <p v-if="state.error" class="error" :class="{ shake }" role="alert" @animationend="shake = false">
+          <PixelIcon name="alert" :size="12" /><span>{{ authErrorText(state.error) }}</span>
+        </p>
         <p class="muted note">退出后本页会关闭终端连接并重新匿名加载数据；远端终端不会被结束。</p>
       </template>
 
@@ -154,19 +156,21 @@ onBeforeUnmount(() => {
         </p>
         <form novalidate @submit.prevent="submit">
           <label><span>用户名</span>
-            <input ref="userInput" v-model="username" class="input" name="username" autocomplete="username" :disabled="state.busy">
+            <input ref="userInput" v-model="username" class="input" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" :disabled="state.busy">
           </label>
           <label><span>密码</span>
             <span class="password">
               <input ref="passInput" v-model="password" class="input" name="password" :type="reveal ? 'text' : 'password'" autocomplete="current-password" :disabled="state.busy" @focus="passwordFocused = true" @blur="passwordFocused = false">
-              <button class="btn icon" type="button" :aria-label="reveal ? '隐藏密码' : '显示密码'" :aria-pressed="reveal" @mousedown.prevent @click="reveal = !reveal">
+              <button class="btn icon eye-toggle" type="button" :aria-label="reveal ? '隐藏密码' : '显示密码'" :aria-pressed="reveal" @mousedown.prevent @click="reveal = !reveal">
                 <PixelIcon :name="reveal ? 'eye' : 'eye-off'" :size="14" />
               </button>
             </span>
           </label>
           <button class="btn submit" type="submit" :disabled="state.busy">{{ state.busy ? '正在登录…' : '登录' }}</button>
         </form>
-        <p v-if="state.error" class="error" :class="{ shake }" role="alert" @animationend="shake = false">{{ authErrorText(state.error) }}</p>
+        <p v-if="state.error" class="error" :class="{ shake }" role="alert" @animationend="shake = false">
+          <PixelIcon name="alert" :size="12" /><span>{{ authErrorText(state.error) }}</span>
+        </p>
         <button v-if="state.kind === 'disabled'" class="btn sm" type="button" @click="emit('recheck')">重新检查会话</button>
       </template>
     </div>
@@ -197,11 +201,26 @@ p, dl, dd { margin: 0; }
 form { display: grid; gap: 10px; }
 label { display: grid; gap: 4px; }
 input { width: 100%; }
-.password { display: flex; gap: 8px; min-width: 0; }
+.password { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
 .password .input { min-width: 0; flex: 1; }
-.password .btn { flex: none; }
-.one-up { position: absolute; z-index: 21; top: 100%; left: 50%; translate: -50% 0; color: var(--green); font-size: 14px; text-shadow: 2px 2px 0 var(--shadow); pointer-events: none; animation: rise 1.6s steps(8) forwards; }
-@keyframes rise { from { transform: translateY(14px); opacity: 1; } to { transform: translateY(-4px); opacity: 0; } }
+.password .input:focus,
+.password .input:focus-visible {
+  transform: none;
+  box-shadow: 3px 3px 0 var(--shadow);
+  outline: 2px solid var(--blue);
+  outline-offset: -4px;
+}
+.password .eye-toggle { flex: none; }
+.password .eye-toggle[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--blue) 18%, var(--panel));
+  color: var(--ink);
+  transform: none;
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+.password .eye-toggle[aria-pressed='true']:hover { background: color-mix(in srgb, var(--blue) 28%, var(--panel)); }
+.password .eye-toggle:active { transform: translate(3px, 3px); box-shadow: none; }
+.one-up { position: absolute; z-index: 41; top: calc(100% + 4px); left: 50%; translate: -50% 0; color: var(--green); font-size: 14px; text-shadow: 2px 2px 0 var(--ink); pointer-events: none; white-space: nowrap; animation: rise 1.6s steps(8) forwards; }
+@keyframes rise { from { transform: translateY(10px); opacity: 1; } to { transform: translateY(-8px); opacity: 0; } }
 .submit { justify-content: center; }
 .btn:disabled { opacity: 0.6; cursor: wait; }
 .who { font-size: 18px; overflow-wrap: anywhere; }
@@ -209,13 +228,16 @@ dl { display: grid; gap: 4px; }
 dl div { display: flex; justify-content: space-between; gap: 8px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .danger, .danger:hover { background: var(--red); color: var(--bg); }
-.error { padding: 6px 8px; border: 2px solid var(--red); color: var(--red); }
-.warn { padding: 6px 8px; border: 2px solid var(--yellow); }
+.error { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border: 2px solid var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--panel)); }
+.error svg { flex: none; margin-top: 3px; }
+.warn { padding: 6px 8px; border: 2px solid var(--yellow); background: color-mix(in srgb, var(--yellow) 16%, var(--panel)); }
 .note { line-height: 1.6; }
 .shake { animation: shake 0.3s steps(2) 2; }
 @keyframes shake { 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
+@media (max-width: 480px) {
+  .popover { position: fixed; top: 60px; left: 12px; right: 16px; width: auto; }
+}
 @media (max-width: 420px) {
   .name { display: none; }
-  .popover { position: fixed; top: 60px; right: 16px; }
 }
 </style>
