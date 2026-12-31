@@ -1,7 +1,7 @@
 // WebSSH 的纯 HTML 模板：输入可展示状态，输出字符串。不读写 DOM、不持有状态。
 
 import { t } from "../i18n/index.js";
-import { escapeHtml } from "../utils/format.js";
+import { escapeHtml, formatTime } from "../utils/format.js";
 
 const e = escapeHtml;
 
@@ -61,14 +61,16 @@ export function shellHtml() {
         </div>`;
 }
 
-export function tabHtml(tab, snapshot, isActive) {
-    const label = `${t("ssh.tabName")} ${tab.seq}`;
-    return `<div class="ssh-tab ${isActive ? "is-active" : ""} ${toneOf(snapshot.phase)}" role="presentation">
-        <button type="button" class="ssh-tab__label" role="tab" aria-selected="${isActive}" data-tab-select="${tab.id}" title="${e(statusText(snapshot))}">
-            <span class="ssh-tab__dot" aria-hidden="true"></span><span>${e(label)}</span>
+export function tabLabel({ name, seq }) {
+    return name || (seq ? `${t("ssh.tabName")} ${seq}` : t("ssh.tabName"));
+}
+
+export function tabHtml(tab) {
+    return `<button type="button" class="ssh-tab__label" role="tab" data-role="select" data-tab-select="${tab.id}" aria-keyshortcuts="F2">
+            <span class="ssh-tab__dot" aria-hidden="true"></span><span data-role="name" dir="auto"></span>
         </button>
-        <button type="button" class="ssh-tab__x" data-tab-close="${tab.id}" aria-label="${e(`${t("ssh.closeTab")}: ${label}`)}" title="${e(t("ssh.closeTabHint"))}">×</button>
-    </div>`;
+        <input class="ssh-tab__edit" type="text" data-role="edit" aria-label="${e(t("ssh.renameTab"))}" autocomplete="off" spellcheck="false" dir="auto" hidden>
+        <button type="button" class="ssh-tab__x" data-role="close" data-tab-close="${tab.id}" title="${e(t("ssh.closeTabHint"))}">×</button>`;
 }
 
 export function otherNodesHtml(count, links) {
@@ -80,14 +82,19 @@ export function otherNodesHtml(count, links) {
 
 export function hintsHtml(hints) {
     if (!hints.length) return "";
-    const chips = hints.map(
-        (hint) => `<span class="ssh-closed__chip">
-            <button type="button" class="ssh-closed__restore" data-restore="${hint.sessionId}" title="${e(t("ssh.restoreHint"))}">
-                #${hint.sessionId.slice(0, 8)} · ${e(t("ssh.restoreWithTotp"))}
+    const chips = hints.map((hint) => {
+        const label = tabLabel(hint);
+        const time = hint.closedAt
+            ? t("ssh.closedAt", { time: formatTime(hint.closedAt) })
+            : t("ssh.savedAt", { time: formatTime(hint.savedAt) });
+        const title = [label, time, t("ssh.restoreHint")].join("\n");
+        return `<span class="ssh-closed__chip" title="${e(title)}">
+            <button type="button" class="ssh-closed__restore" data-restore="${hint.sessionId}">
+                <bdi>${e(label)}</bdi> · #${hint.sessionId.slice(0, 8)} · ${e(t("ssh.restoreWithTotp"))}
             </button>
-            <button type="button" class="ssh-closed__drop" data-dismiss="${hint.sessionId}" aria-label="${e(t("ssh.dismissClosed"))}">×</button>
-        </span>`,
-    );
+            <button type="button" class="ssh-closed__drop" data-dismiss="${hint.sessionId}" aria-label="${e(t("ssh.dismissClosed"))} ${e(label)}">×</button>
+        </span>`;
+    });
     return `<span>${e(t("ssh.recentClosed"))}</span>${chips.join("")}`;
 }
 
@@ -99,6 +106,7 @@ export function paneHtml() {
                     <div class="ssh-status__left">
                         <span class="ssh-status__dot" aria-hidden="true"></span>
                         <span data-role="status-text" role="status"></span>
+                        <bdi class="ssh-status__title" data-role="osc-title"></bdi>
                     </div>
                     <div class="ssh-status__right" data-role="status-actions"></div>
                 </div>

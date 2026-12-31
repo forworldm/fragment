@@ -40,7 +40,10 @@ export function createSsh(root, { getNodeName = (id) => id } = {}) {
         event.returnValue = "";
     });
     // 离开页面只关闭传输（不结束远端终端）；从 BFCache 返回后由用户主动恢复。
-    on(window, "pagehide", () => workspace.disconnectAll());
+    on(window, "pagehide", () => {
+        workspace.saveClosedHints();
+        workspace.disconnectAll();
+    });
 
     return {
         syncRoute: (nodeId) => view.setRoute(nodeId),

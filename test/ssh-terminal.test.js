@@ -15,6 +15,7 @@ function setup(t) {
         loadAddon(addon) { this.addon = addon; }
         onData() {}
         onBinary() {}
+        onTitleChange(listener) { this.titleChanged = listener; }
         open(el) { this.openedWith = el; }
         write(bytes, done) { this.writes.push(done); }
         dispose() { this.disposed = true; }
@@ -39,6 +40,20 @@ function setup(t) {
     });
     return { terminal, doc, instances, clock };
 }
+
+test("OSC 标题跟随当前终端，替换时清空，旧实例与已销毁实例不能覆盖标题", async (t) => {
+    const { terminal, instances } = setup(t);
+    const seen = [];
+    terminal.setTitleListener((title) => seen.push(title));
+    await terminal.load();
+    instances[0].titleChanged("server:~/logs");
+    terminal.replaceView();
+    instances[0].titleChanged("stale");
+    instances[1].titleChanged("editor");
+    terminal.dispose();
+    instances[1].titleChanged("disposed");
+    assert.deepEqual(seen, ["server:~/logs", "", "editor"]);
+});
 
 test("终端挂载并可见后才打开并测量尺寸", async (t) => {
     const { terminal, instances } = setup(t);

@@ -120,6 +120,7 @@ function setup(t, { connectNew, attachWithTotp } = {}) {
             element: new FakeElement("div"),
             isReady: true,
             load: () => Promise.resolve(),
+            setTitleListener(listener) { this.titleChanged = listener; },
             fit: () => null,
             focus() {},
             dispose() {},

@@ -1,7 +1,7 @@
 // 详情页内的终端面板：渲染工作区状态、处理用户操作、挂载终端元素。
 // 只通过 workspace 与会话公开接口协作；不决定重连策略、不接触令牌。
 
-import { onLangChange, getLang } from "../i18n/index.js";
+import { onLangChange, getLang, t } from "../i18n/index.js";
 import { MAX_TOTP_BYTES, utf8Length } from "./protocol.js";
 import * as tpl from "./templates.js";
 
@@ -18,6 +18,8 @@ export function createView(root, { workspace, getNodeName }) {
     const opened = new Set();
     const collapsed = new Map(); // nodeId -> 用户选择
     const panes = new Map(); // tabId -> pane
+    const tabViews = new Map();
+    let editor = null;
     const listeners = new AbortController();
     let el = {};
     let fitFrame = 0;
@@ -26,6 +28,8 @@ export function createView(root, { workspace, getNodeName }) {
         typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => scheduleFit());
 
     function buildShell() {
+        editor?.blur();
+        tabViews.clear();
         root.innerHTML = tpl.shellHtml();
         const q = (role) => root.querySelector(`[data-role="${role}"]`);
         const hosts = el.panes;
@@ -84,6 +88,13 @@ export function createView(root, { workspace, getNodeName }) {
             actionsKey: "",
         };
         q("viewport").prepend(tab.terminal.element);
+        const title = q("osc-title");
+        tab.terminal.setTitleListener((value) => {
+            // 远端标题只作纯文本显示，限制极长输入，不触发标签或状态栏重绘。
+            const text = value.slice(0, 2048).replace(/[\p{Cc}\p{Bidi_Control}]/gu, "").trim();
+            title.textContent = text;
+            title.title = text;
+        });
         el.panes.append(element);
         panes.set(tab.id, pane);
         loadTerminal(tab, pane);
@@ -186,7 +197,7 @@ export function createView(root, { workspace, getNodeName }) {
     /** 仅在焦点空闲或已位于面板内时移动焦点，避免打断其他操作。 */
     function focusPane() {
         const tab = activeTab();
-        if (!tab || root.hidden || isCollapsed()) return;
+        if (editor || !tab || root.hidden || isCollapsed()) return;
         const owner = document.activeElement;
         if (owner && owner !== document.body && !root.contains(owner)) return;
         const pane = panes.get(tab.id);
@@ -194,6 +205,76 @@ export function createView(root, { workspace, getNodeName }) {
         const input = pane.overlay.querySelector("[data-totp-input]");
         if (input) input.focus({ preventScroll: true });
         else if (tab.session.snapshot().phase === "ready") tab.terminal.focus();
+    }
+
+    // 保留每个标签的按钮和输入框，单击选中和会话状态变化都不打断双击或编辑。
+    function createTabView(tab) {
+        const element = document.createElement("div");
+        element.setAttribute("role", "presentation");
+        element.innerHTML = tpl.tabHtml(tab);
+        const q = (role) => element.querySelector(`[data-role="${role}"]`);
+        const button = q("select");
+        const input = q("edit");
+        const label = q("name");
+        const close = q("close");
+        let original = "";
+
+        function startEdit() {
+            if (editor === input) return;
+            editor?.blur();
+            editor = input;
+            original = tpl.tabLabel(tab);
+            input.value = original;
+            button.hidden = true;
+            input.hidden = false;
+            input.focus();
+            input.select();
+        }
+
+        function finishEdit(save) {
+            if (editor !== input) return;
+            editor = null;
+            input.hidden = true;
+            button.hidden = false;
+            if (save && input.value !== original) workspace.rename(tab.id, input.value);
+        }
+
+        button.addEventListener("dblclick", startEdit);
+        button.addEventListener("keydown", (event) => {
+            if (event.key !== "F2") return;
+            event.preventDefault();
+            startEdit();
+        });
+        input.addEventListener("blur", () => finishEdit(true));
+        input.addEventListener("keydown", (event) => {
+            if (event.isComposing || !["Enter", "Escape"].includes(event.key)) return;
+            event.preventDefault();
+            finishEdit(event.key === "Enter");
+            button.focus();
+        });
+        el.tabs.append(element);
+        const view = { element, button, label, close, input };
+        tabViews.set(tab.id, view);
+        return view;
+    }
+
+    function renderTabs(tabs, active) {
+        for (const [id, view] of tabViews) {
+            if (workspace.get(id)?.nodeId === nodeId) continue;
+            if (editor === view.input) editor = null;
+            view.element.remove();
+            tabViews.delete(id);
+        }
+        for (const tab of tabs) {
+            const { element, button, label, close } = tabViews.get(tab.id) ?? createTabView(tab);
+            const state = tab.session.snapshot();
+            const name = tpl.tabLabel(tab);
+            element.className = `ssh-tab ${tpl.toneOf(state.phase)}${tab === active ? " is-active" : ""}`;
+            button.setAttribute("aria-selected", String(tab === active));
+            button.title = `${name} · ${tpl.statusText(state)}\n${t("ssh.renameHint")}`;
+            if (label.textContent !== name) label.textContent = name;
+            close.setAttribute("aria-label", `${t("ssh.closeTab")}: ${name}`);
+        }
     }
 
     // ---------- 整体渲染 ----------
@@ -220,9 +301,7 @@ export function createView(root, { workspace, getNodeName }) {
             el.node.textContent += ` · ${hints.length} ↺`;
         }
 
-        el.tabs.innerHTML = tabs
-            .map((tab) => tpl.tabHtml(tab, tab.session.snapshot(), tab === active))
-            .join("");
+        renderTabs(tabs, active);
         el.limit.hidden = !limitReached || workspace.size < workspace.maxTabs;
 
         const others = workspace.list().filter((tab) => tab.nodeId !== nodeId);
@@ -318,6 +397,7 @@ export function createView(root, { workspace, getNodeName }) {
     function onClick(event) {
         const target = event.target.closest("button");
         if (!target) return;
+        editor?.blur();
         const data = target.dataset;
         if (data.sshAction === "new-tab") return openCurrent({ newTab: true });
         if (data.sshAction === "toggle-collapse") {
@@ -374,6 +454,10 @@ export function createView(root, { workspace, getNodeName }) {
 
     const options = { signal: listeners.signal };
     buildShell();
+    // 按下时收起输入框会让相邻按钮移位，等 click 确定目标后再提交改名。
+    root.addEventListener("mousedown", (event) => {
+        if (editor && event.button === 0 && event.target.closest("button")) event.preventDefault();
+    }, options);
     root.addEventListener("click", onClick, options);
     root.addEventListener("submit", onSubmit, options);
     const unsubscribe = workspace.subscribe(update);
@@ -385,6 +469,7 @@ export function createView(root, { workspace, getNodeName }) {
     return {
         openCurrent,
         setRoute(id) {
+            editor?.blur();
             cancelConfirms();
             nodeId = id || "";
             limitReached = false;
@@ -397,6 +482,8 @@ export function createView(root, { workspace, getNodeName }) {
             offLang?.();
             observer?.disconnect();
             cancelAnimationFrame(fitFrame);
+            editor = null;
+            tabViews.clear();
             panes.forEach((pane) => clearTimeout(pane.confirming));
             panes.clear();
             root.replaceChildren();

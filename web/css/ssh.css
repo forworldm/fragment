@@ -101,6 +101,25 @@
   padding: 5px 4px 5px 12px;
   font-size: 0.84rem;
   white-space: nowrap;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.ssh-tab__label [data-role="name"] {
+  max-width: min(14rem, 48vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ssh-tab__edit {
+  width: min(14rem, 48vw);
+  margin-left: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.84rem;
 }
 
 .ssh-tab__dot {
@@ -172,6 +191,7 @@
 
 .ssh-closed__chip {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   border: 1px dashed var(--line-strong);
   border-radius: 999px;
@@ -179,6 +199,8 @@
 }
 
 .ssh-closed__restore {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 0;
   background: transparent;
   color: var(--ink-2);
@@ -191,6 +213,7 @@
 }
 
 .ssh-closed__drop {
+  flex: none;
   width: 24px;
   height: 24px;
   border: 0;
@@ -245,7 +268,30 @@
   flex-wrap: wrap;
 }
 
+.ssh-status__left {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.ssh-status__title {
+  flex: 1 1 0;
+  width: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--ssh-line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ssh-ink);
+  font-family: var(--font-mono);
+}
+
+.ssh-status__title:empty {
+  display: none;
+}
+
 .ssh-status__dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -527,6 +573,10 @@
 }
 
 @media (max-width: 640px) {
+  .ssh-status__left:has(.ssh-status__title:not(:empty)) {
+    flex-basis: 100%;
+  }
+
   .ssh-viewport {
     height: 330px;
   }

@@ -60,6 +60,7 @@ export function createTerminal({
     let opened = false;
     let inputEnabled = false;
     let disposed = false;
+    let titleListener = null;
     let size = DEFAULT_SIZE;
     let generation = 0;
     let pending = 0;
@@ -80,6 +81,11 @@ export function createTerminal({
         });
         fitAddon = new lib.FitAddon();
         term.loadAddon(fitAddon);
+        // OSC 0 / 2 只送往当前视图，不经过会话状态和恢复记录。
+        const owner = generation;
+        term.onTitleChange((title) => {
+            if (owner === generation && !disposed) titleListener?.(title);
+        });
         term.onData((data) => onInput(encoder.encode(data)));
         term.onBinary((data) => onInput(Uint8Array.from(data, (ch) => ch.charCodeAt(0) & 0xff)));
         opened = false;
@@ -96,6 +102,9 @@ export function createTerminal({
 
     return {
         element,
+        setTitleListener(listener) {
+            titleListener = listener;
+        },
         get isReady() {
             return term !== null;
         },
@@ -157,6 +166,7 @@ export function createTerminal({
         replaceView() {
             if (!term) return;
             destroy();
+            titleListener?.("");
             build();
         },
         /** 仅在容器可见时测量；隐藏时沿用最近一次有效尺寸。 */
@@ -188,6 +198,7 @@ export function createTerminal({
         dispose() {
             if (disposed) return;
             disposed = true;
+            titleListener = null;
             destroy();
         },
     };

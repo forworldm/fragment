@@ -15,7 +15,7 @@
 - **历史曲线**：资源（使用率合并图、网络、连接、任务、各窗口负载）、网络延迟（延迟 + 最小–最大范围带 + 丢包）、流量（3 分钟 / 每日）；多图时间轴联动游标、键盘可操作；探测曲线默认加载前 3 个，其余由底部按钮展开。
 - **主题与语言**：亮 / 暗主题（跟随系统，可手动切换并记忆）；中 / 英文切换（跟随浏览器语言，可手动切换并记忆）。
 - **网站登录**：顶栏右侧提供登录入口，支持查看会话有效期、退出当前会话或退出全部会话。
-- **WebSSH**：在节点详情页打开终端，支持 TOTP 验证、多标签页与断线恢复。
+- **WebSSH** 支持 TOTP 验证、多标签页与断线恢复。双击标签名称或聚焦后按 F2 重命名，回车或失焦保存，Esc 取消，留空恢复默认名。名称随会话恢复记录保存在本机，悬停记录可查看关闭时间。状态栏实时显示远端 OSC 标题，标题不写入本地存储。
 
 ## 目录结构
 
@@ -33,7 +33,7 @@ web/
     ├── components/         page / card / detail / probes / parts（HTML 字符串模板）
     ├── history/            panel / loaders / probeCharts / tasks / series / chart / cursor / link / path / scale
     ├── auth/               网站登录（api / session / indicator）
-    ├── ssh/                WebSSH 终端（index / view / templates / workspace / session / connection / protocol / policy / storage / terminal）
+    ├── ssh/                WebSSH 终端（index / view / templates / workspace / session / connection / protocol / policy / storage / tabName / terminal）
     ├── ui/                 router / theme / lang / toolbar
     ├── utils/format.js     纯格式化
     └── vendor/reef.js

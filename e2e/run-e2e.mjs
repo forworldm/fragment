@@ -595,13 +595,37 @@ async function scenarioUx(browser) {
                 },
             ],
             [
-                "刷新后只显示折叠的恢复提示，不自动连接；主动选择后用 TOTP 接管并回放",
+                "重命名随会话恢复，OSC 标题仅实时显示；刷新后由用户选择接管",
                 async () => {
                     await p.submitFreshTotp();
                     await p.typeShell('echo "PERSIST_"$((8*8))\n');
                     await p.expectTermText("PERSIST_64");
+                    const label = p.page.locator(".ssh-tab.is-active .ssh-tab__label");
+                    const editor = p.page.locator(".ssh-tab__edit:visible");
+                    const title = p.page.locator(".ssh-pane:not([hidden]) .ssh-status__title");
+                    await label.dblclick();
+                    await editor.fill("日志监控");
+                    const { sessions } = await getJson(`${srv.url}/__test/state`);
+                    const osc = "remote-only:/var/log/service";
+                    await postJson(`${srv.url}/__test/inject-output`, {
+                        sessionId: sessions[0].id,
+                        text: `\x1b]2;${osc}\x07`,
+                    });
+                    await title.filter({ hasText: osc }).waitFor();
+                    assert.equal(await editor.inputValue(), "日志监控");
+                    await editor.press("Enter");
+                    assert.equal(await label.innerText(), "日志监控");
+                    await label.dblclick();
+                    await editor.fill("日志监控归档");
+                    await p.page.click("[data-tab-close]");
+                    await p.page.waitForSelector(".ssh-closed__chip");
                     const stored = await p.page.evaluate(() => localStorage.getItem("status-ssh-recovery"));
                     assert.ok(stored && !/token|totp/i.test(stored));
+                    assert.ok(stored.includes("日志监控归档") && !stored.includes(osc));
+                    await p.page.click("[data-restore]");
+                    await p.page.waitForSelector("[data-totp-form] button:not([disabled])");
+                    await p.submitFreshTotp();
+                    await p.phaseIs("ready");
                     const before = p.state.sshWsCount;
                     const beforeUnload = p.state.beforeUnloadCount;
                     await p.page.reload();
@@ -609,8 +633,13 @@ async function scenarioUx(browser) {
                     await p.page.waitForSelector("#ssh-workspace.is-collapsed", { state: "visible" });
                     assert.equal(p.state.sshWsCount, before);
                     await p.page.click('[data-ssh-action="toggle-collapse"]');
+                    const chip = p.page.locator(".ssh-closed__chip");
+                    assert.match(await chip.innerText(), /日志监控归档/);
+                    assert.match(await chip.getAttribute("title"), /关闭时间/);
                     await p.page.click("[data-restore]");
                     await p.page.waitForSelector(".ssh-pane:not([hidden]) [data-totp-form] button:not([disabled])");
+                    assert.equal(await label.innerText(), "日志监控归档");
+                    assert.equal(await title.textContent(), "");
                     assert.equal(p.state.sshWsCount, before);
                     await p.submitFreshTotp();
                     await p.phaseIs("ready");
