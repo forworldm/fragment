@@ -8,6 +8,8 @@ export interface RetryBudget {
   record(): void
   nextDelay(): number | null
   resetRun(): void
+  /** Also forget the rolling window: earlier failures no longer say anything (new website session). */
+  clear(): void
 }
 
 /** Limits both one automatic recovery run and a rolling window of all attach attempts. */
@@ -39,6 +41,11 @@ export function createRetryBudget(
     resetRun() {
       attempts = 0
       startedAt = null
+    },
+    clear() {
+      attempts = 0
+      startedAt = null
+      history = []
     },
   }
 }

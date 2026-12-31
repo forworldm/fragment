@@ -23,7 +23,10 @@ export function useSessionWiring(ready: Ref<boolean>) {
   }
 
   // Node data never waits for, or prompts for, a login: these only react to explicit user actions.
-  watch(() => auth.logins, () => reload(false))
+  watch(() => auth.logins, () => {
+    ssh.workspace().resumeAfterLogin()
+    reload(false)
+  })
   watch(() => auth.logouts, () => {
     ssh.workspace().disconnectAll({ clearToken: true, reason: 'signed_out' })
     reload(true)

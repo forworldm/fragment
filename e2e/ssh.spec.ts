@@ -129,6 +129,26 @@ test('invalid token asks for TOTP; terminate, exit, tab limit and sign-out', asy
   await expect(pane(page).getByRole('button', { name: 'TOTP 接管' })).toBeVisible()
 })
 
+test('expired website session: recovery continues after signing in again', async ({ page, mock }) => {
+  await page.clock.install()
+  await page.goto(`${mock.url}/#/node/node-01`)
+  await login(page)
+  await expect(page.getByRole('button', { name: '网站登录状态：admin' })).toBeVisible()
+  await page.getByRole('button', { name: 'SSH 终端' }).click()
+  await connect(page, mock.issueCode())
+  await run(page, 'echo survives-expiry')
+  await page.context().clearCookies()
+  mock.drop()
+  await expect.poll(async () => {
+    await page.clock.runFor(8_000)
+    return pane(page).getAttribute('data-phase')
+  }, { timeout: 30_000 }).toBe('disconnected')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await login(page)
+  await expect(pane(page)).toHaveAttribute('data-phase', 'ready')
+  await expect(screen(page)).toContainText('survives-expiry')
+})
+
 test.describe('read API requires login', () => {
   test.use({ authMode: 'all' })
   test('401 stays quiet; login loads data and logout clears it', async ({ page, mock }) => {

@@ -122,3 +122,21 @@ test('connection answers PING, returns credit, times out silent peers and report
   assert.equal(h.last().frames(3)[0]![8], 4)
   assert.equal(h.session.snapshot().error, 'protocol_error')
 })
+
+test('after a new sign-in, an exhausted recovery resumes despite the rolling limit', async () => {
+  const h = harness()
+  await h.connect()
+  h.last().drop()
+  for (let i = 0; i < 12 && h.session.snapshot().phase === 'retry_wait'; i++) {
+    h.clock.advance(8_000)
+    await tick()
+    h.last().drop() // handshake rejected, as with an expired cookie
+  }
+  assert.equal(h.session.snapshot().error, 'retry_exhausted')
+  const before = h.sockets.length
+  h.session.resume()
+  await tick()
+  assert.equal(h.sockets.length, before + 1)
+  h.last().open()
+  assert.equal(h.openOf().resume_token, 'b'.repeat(64))
+})

@@ -24,6 +24,8 @@ export interface SshSession {
   attachWithTotp(totp: string): Promise<void>
   retry(): Promise<void>
   wake(): void
+  /** Continue a stalled recovery after the website session was renewed. */
+  resume(): void
   disconnect(options?: { clearToken?: boolean, reason?: string }): void
   terminate(): boolean
   sendInput(bytes: Uint8Array): void
@@ -236,6 +238,13 @@ export function createSshSession({
     },
     wake() {
       if (!disposed && phase === 'retry_wait') void attempt('token')
+    },
+    resume() {
+      const stalled = phase === 'retry_wait'
+        || (phase === 'disconnected' && (error === 'retry_exhausted' || error === 'rate_limited'))
+      if (disposed || !stalled || !sessionId || !resumeToken) return
+      budget.clear()
+      void attempt('token')
     },
     /** Plain disconnect: the remote terminal keeps running. */
     disconnect({ clearToken = false, reason = '' } = {}) {

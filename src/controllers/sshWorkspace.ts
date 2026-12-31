@@ -229,6 +229,8 @@ export function createSshWorkspace<E>({ createTerminal, createSession, hints, ma
     },
     saveClosedHints() { tabs.forEach(tab => saveHint(tab, true)) },
     wake() { tabs.forEach(tab => tab.session.wake()) },
+    /** After a sign-in, continue attaching sessions whose recovery stalled (e.g. expired cookie). */
+    resumeAfterLogin() { tabs.forEach(tab => tab.session.resume()) },
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
