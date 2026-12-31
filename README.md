@@ -1,6 +1,6 @@
 # NanoMuse · 静默观测站
 
-面向 Bling 前台的独立 React、TypeScript、Vite 项目。构建产物仅含静态资源，不需要 Next.js、服务端渲染、主题管理插件或第三方在线字体。
+面向 Bling 前台的独立 React、TypeScript、Vite 项目，含网站登录与 WebSSH 终端。构建产物仅含静态资源，不需要 Next.js、服务端渲染、主题管理插件或第三方在线字体。
 
 ## 安装与验证
 
@@ -21,9 +21,29 @@ npx playwright install --with-deps chromium
 npm run e2e
 ```
 
+没有后端时，可用内置的模拟服务试用登录和终端。它提供 `dist/`、节点数据、认证接口和脚本化的 Shell，仅用于测试：
+
+```sh
+npm run build && npm run mock             # http://127.0.0.1:8080/observatory/
+curl -X POST localhost:8080/__test/totp   # 领取一个一次性验证码
+curl -X POST localhost:8080/__test/drop   # 切断全部终端连接，观察自动重连
+MOCK_AUTH_MODE=all npm run mock           # 节点数据也要登录；none 表示未部署登录
+```
+
+## 登录与终端
+
+- **网站登录**：顶栏右侧的工牌按钮。只由访客主动打开，任何 401 都不会弹出它。登录后显示空闲与绝对到期时间，可退出当前会话或全部会话。退出后，本页断开终端、清除恢复令牌和已拉取的数据，再以访客身份重新加载。
+- **打开终端**：节点详情的「SSH 终端」，或者点「家」里书桌上的显示器。面板位于节点抬头正下方，每个终端需要一次该节点的 TOTP 验证码。它与网站密码相互独立。
+- **标签页**：全站最多 8 个，切换页面时连接保持，顶栏的「终端 N」可随时回到最近使用的节点。双击标签或按 F2 重命名，← → Home End 切换，留空恢复默认名。「铺满窗口」会把新尺寸同步给远端。
+- **断线恢复**：连接意外中断后，用恢复令牌自动接管原终端，并从已显示的位置续传。回放完成前输入保持关闭。网站登录过期时暂停重连，重新登录后自动继续。
+- **关闭与结束**：关闭标签或页面只断开传输，远端终端继续运行，24 小时内可从「可恢复会话」用新的 TOTP 接管。只有二次确认「结束会话」才会终止远端终端。
+- **本机存储**：恢复记录只含接口地址、节点与会话标识、标签名、序号和时间。令牌、验证码、密码、终端输出和远端标题都不写入存储。
+
+xterm.js 只在第一次打开终端时下载。
+
 ## 部署
 
-浏览器默认请求同源 `/api/v1/nodes/stats` 的 WS 全量和 HTTP 兜底；若直连升级失败，还尝试 `/api/v1/nodes/stream`。其他请求仅为六类只读历史和静态配置。反代示例中 `bling` 指你已配置的 upstream，`map` 放在 http 块。不要在通用 proxy_pass 后附加 URI 或重写已编码的节点路径。
+浏览器默认请求同源 `/api/v1/nodes/stats` 的 WS 全量和 HTTP 兜底；若直连升级失败，还尝试 `/api/v1/nodes/stream`。其他请求为六类只读历史、静态配置、`/api/v1/auth/*` 登录接口，以及 `/api/v1/nodes/{id}/ssh` 终端连接。反代示例中 `bling` 指你已配置的 upstream，`map` 放在 http 块。不要在通用 proxy_pass 后附加 URI 或重写已编码的节点路径。
 
 ```nginx
 map $http_upgrade $nm_connection {
@@ -43,8 +63,11 @@ server {
         proxy_set_header Connection $nm_connection;
         proxy_read_timeout 120s;
     }
+    location ^~ /api/v1/auth/ { proxy_pass http://bling; }
 }
 ```
+
+`/api/v1/nodes/` 一段已覆盖终端所需的 Upgrade。登录和终端握手都会校验 `Origin`，反代不要删除或改写它，并把站点的访问域名配置为 Bling 接受的来源。未配置 `/api/v1/auth/` 时，若返回空响应体的 403，页面会把登录视为未启用，其余功能不受影响。
 
 如果网关只允许单独的 WebSocket 路径，可另外把精确的 `/api/v1/nodes/stream` 转发到上游 `/api/v1/nodes/stats` 并设置同样的 Upgrade 头。使用 HTTPS 站点时，客户端会使用 WSS。不要把管理员端口或认证信息放进静态目录。
 
@@ -71,4 +94,4 @@ server {
 
 ## 素材与来源
 
-原画、场景图集、角色台词、动作编排、场景/海报绘制与视觉样式来自 [saladinxp/komari-nano-muse](https://github.com/saladinxp/komari-nano-muse/tree/510544c) 的 main。界面和绘制层使用真实 Bling 节点；没有引入旧应用和旧网络服务。协议语义及分层验证参考 [status2](https://github.com/forworldm/fragment/tree/status2) 和 [pixel2](https://github.com/forworldm/fragment/tree/pixel2)。字体许可随 `public/` 发布。该上游版本不含覆盖全部美术与引擎的统一许可声明，公开再分发前请确认相关授权。
+原画、场景图集、角色台词、动作编排、场景/海报绘制与视觉样式来自 [saladinxp/komari-nano-muse](https://github.com/saladinxp/komari-nano-muse/tree/510544c) 的 main。界面和绘制层使用真实 Bling 节点；没有引入旧应用和旧网络服务。协议语义及分层验证参考 [status2](https://github.com/forworldm/fragment/tree/status2) 和 [pixel2](https://github.com/forworldm/fragment/tree/pixel2)。登录与 WebSSH 的功能集以 status2 为准，协议编解码、连接、会话状态机等无界面模块移植自 pixel2，界面为本主题自有。终端使用 [xterm.js](https://github.com/xtermjs/xterm.js)（MIT）。字体许可随 `public/` 发布。该上游版本不含覆盖全部美术与引擎的统一许可声明，公开再分发前请确认相关授权。
