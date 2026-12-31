@@ -8,3 +8,5 @@ export const AUTH_API = {
 
 export const AUTH_MAX_LOGIN_BYTES = 4_096
 export const AUTH_STALE_MS = 60_000
+
+export const LOGOUT_ALL_CONFIRM_MS = 3_000

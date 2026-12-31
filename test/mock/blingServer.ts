@@ -123,7 +123,10 @@ export async function createMockBling(options: MockOptions = {}) {
       if (session.link) session.link.closeWhenDrained = 3
       return flush(session)
     }
-    if (name === 'echo') print(session, `${text}\r\n`)
+    if (name === 'help') print(session, 'echo, title, size, seq, colors, clear, exit\r\n')
+    else if (name === 'colors') print(session, '\x1b[31mRED \x1b[32mGREEN \x1b[34mBLUE\x1b[0m\r\n')
+    else if (name === 'clear') print(session, '\x1b[2J\x1b[H')
+    else if (name === 'echo') print(session, `${text}\r\n`)
     else if (name === 'title') print(session, `\x1b]0;${text}\x07`)
     else if (name === 'size') print(session, `${session.rows} ${session.cols}\r\n`)
     else if (name === 'seq') {
@@ -160,6 +163,7 @@ export async function createMockBling(options: MockOptions = {}) {
       ws.send(JSON.stringify({ error }))
       ws.close(1008)
     }
+    ws.on('error', () => {})
     ws.on('close', () => {
       sshSockets.delete(ws)
       if (session && session.link === link) session.link = null
@@ -168,7 +172,15 @@ export async function createMockBling(options: MockOptions = {}) {
       if (!session) {
         if (isBinary) return reject('invalid_request')
         const text = raw.toString()
-        const open = JSON.parse(text)
+        let open: Record<string, any>
+        try { open = JSON.parse(text) }
+        catch { return reject('invalid_request') }
+        if (!open || typeof open !== 'object' || Array.isArray(open)) return reject('invalid_request')
+        if (open.version !== 2) return reject('unsupported_version')
+        if (!['new', 'attach'].includes(open.mode)) return reject('unsupported_mode')
+        if (!Number.isInteger(open.cols) || !Number.isInteger(open.rows) || open.cols < 1 || open.cols > 1000 || open.rows < 1 || open.rows > 1000) return reject('invalid_request')
+        if (open.initial_window !== undefined && (!Number.isInteger(open.initial_window) || open.initial_window < 1 || open.initial_window > 16_777_216)) return reject('invalid_request')
+        if (open.mode === 'attach' && (Boolean(open.totp) === Boolean(open.resume_token))) return reject('invalid_request')
         opens.push({ ...open, nodeId, raw: text })
         if (forcedError) {
           const error = forcedError
@@ -213,8 +225,18 @@ export async function createMockBling(options: MockOptions = {}) {
         return
       }
       if (session.link !== link || !link) return
+      const protocolError = () => { ws.send(frame(3, [4])); ws.close(1002) }
+      if (!isBinary || raw.length < 8 || raw.length > 69_640 || raw[0] !== 2 || raw.readUInt16BE(2) !== 0 || raw.readUInt16BE(4) !== 0) return protocolError()
       const kind = raw[1]
+      const extLength = raw.readUInt16BE(6)
+      if (extLength !== 0) return protocolError()
       const body = raw.subarray(8)
+      if (kind === 1 && body.length > 65_536) return protocolError()
+      if (kind === 2 && body.length !== 4) return protocolError()
+      if (kind === 3 && body.length !== 1) return protocolError()
+      if (kind === 5 && (body.length !== 4 || body.readUInt32BE(0) < 1 || link.window + body.readUInt32BE(0) > 16_777_216)) return protocolError()
+      if ((kind === 6 || kind === 7) && body.length !== 0) return protocolError()
+      if (!kind || (kind > 7 && kind < 128) || kind === 4) return protocolError()
       if (kind === 1) {
         if (link.sent < link.replayEnd) { // input while replaying is a protocol violation
           ws.send(frame(3, [4]))
@@ -323,17 +345,19 @@ export async function createMockBling(options: MockOptions = {}) {
         return json(res, 200, { data: { points: [], interval_seconds: 60 }, meta: { from_ms: from, to_ms: to, generated_at_ms: Date.now() } })
       }
       if (!staticDir) return problem(res, 404, 'not_found')
-      const file = path.join(staticDir, path.normalize(pathname === '/' ? 'index.html' : decodeURIComponent(pathname)))
+      const staticRoot = path.resolve(staticDir)
+      const file = path.resolve(staticRoot, '.' + decodeURIComponent(pathname === '/' ? '/index.html' : pathname))
+      if (!file.startsWith(staticRoot + path.sep)) return problem(res, 403, 'forbidden')
       try {
         const content = await readFile(file)
         res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream' })
         res.end(content)
       }
       catch { problem(res, 404, 'not_found') }
-    })()
+    })().catch(() => { if (!res.headersSent) problem(res, 400, 'invalid_request'); else res.end() })
   })
 
-  const wss = new WebSocketServer({ noServer: true })
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 69_640 })
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const { pathname } = new URL(req.url ?? '/', 'http://mock')
     const refuse = (status: number) => socket.end(`HTTP/1.1 ${status} Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`)
@@ -371,10 +395,13 @@ export async function createMockBling(options: MockOptions = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const args = new Map(process.argv.slice(2).map(arg => { const [key = '', value = ''] = arg.replace(/^--/, '').split('='); return [key, value] as const }))
+  const mode = args.get('auth') ?? process.env.MOCK_AUTH_MODE ?? 'web'
+  if (!['none', 'web', 'all'].includes(mode)) throw new Error('auth must be none, web or all')
   const mock = await createMockBling({
-    authMode: (process.env.MOCK_AUTH_MODE as MockOptions['authMode']) ?? 'web',
+    authMode: mode as MockOptions['authMode'],
     staticDir: path.resolve(import.meta.dirname, '../../dist'),
-    port: Number(process.env.PORT ?? 8080),
+    port: Number(args.get('port') ?? process.env.PORT ?? 8080),
   })
   console.log(`mock Bling on ${mock.url}  (login admin / example-password)`)
   console.log(`one-time TOTP:  curl -X POST ${mock.url}/__test/totp`)

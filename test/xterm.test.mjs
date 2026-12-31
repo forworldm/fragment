@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createXtermTerminal } from '../src/platform/xterm.ts'
+
+async function harness(t) {
+  const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const document = Object.assign(new EventTarget(), {
+    hidden: false, createElement: () => ({ className: '', replaceChildren() {} }),
+  })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
+  t.after(() => {
+    if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument)
+    else delete globalThis.document
+  })
+  const instances = []
+  class Terminal {
+    callbacks = []
+    fail = false
+    options = {}
+    constructor() { instances.push(this) }
+    onTitleChange(fn) { this.title = fn }
+    onData(fn) { this.input = fn }
+    onBinary() {}
+    loadAddon() {}
+    dispose() {}
+    write(_bytes, done) { if (this.fail) throw new Error('xterm write failed'); this.callbacks.push(done) }
+  }
+  const consumed = []
+  const inputs = []
+  const port = createXtermTerminal({ onInput: b => inputs.push(b), onTitle() {} }, {
+    load: async () => ({ Terminal, FitAddon: class {} }),
+  })
+  t.after(() => port.dispose())
+  await port.load()
+  return { port, instances, consumed, inputs, write: () => port.write(Uint8Array.of(1), () => consumed.push(1)) }
+}
+
+test('xterm write failure settles existing flushes false and never fakes consumption', async t => {
+  const h = await harness(t)
+  h.write()
+  const flushing = h.port.flush()
+  h.instances[0].fail = true
+  assert.throws(h.write, /xterm write failed/)
+  assert.equal(await flushing, false)
+  assert.equal(await h.port.flush(), false)
+  assert.deepEqual(h.consumed, [])
+  h.instances[0].callbacks[0]()
+  assert.equal(await h.port.flush(), false, 'failed output must not become resumable')
+})
+
+test('view replacement revokes old write/input callbacks and cancels flush waiters', async t => {
+  const h = await harness(t)
+  h.port.setInputEnabled(true)
+  h.write()
+  const flushing = h.port.flush()
+  h.port.replaceView()
+  assert.equal(await flushing, false)
+  h.instances[0].callbacks[0]()
+  h.instances[0].input('stale')
+  assert.deepEqual(h.consumed, [])
+  assert.deepEqual(h.inputs, [])
+  h.write()
+  const done = h.instances[1].callbacks[0]
+  done(); done()
+  assert.equal(await h.port.flush(), true)
+  assert.deepEqual(h.consumed, [1])
+})

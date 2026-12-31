@@ -57,6 +57,7 @@ npm run check:deps     # 使用 dependency-cruiser 校验模块依赖图与分�
 npm run typecheck      # 仅运行 vue-tsc 类型检查
 npm run build          # vue-tsc 类型检查并构建纯静态产物到 dist/
 npm run mock           # 本地模拟后端 http://127.0.0.1:8080（账号 admin / example-password，需先 build）
+                       # 可传 -- --port=8081 --auth=none|web|all；模拟 shell 支持 help、colors、clear
                        # MOCK_AUTH_MODE=none|web|all；TOTP：curl -X POST http://127.0.0.1:8080/__test/totp
 npx playwright install --with-deps chromium   # 首次运行 e2e 前安装无头浏览器
 npm run test:e2e       # 构建并运行 Playwright 端到端测试

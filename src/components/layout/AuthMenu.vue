@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import PixelGuardian from '@/components/pixel/PixelGuardian.vue'
 import PixelIcon from '@/components/pixel/PixelIcon.vue'
-import { SSH_CONFIRM_MS } from '@/config/ssh'
+import { LOGOUT_ALL_CONFIRM_MS } from '@/config/auth'
 import { observeOutsideDismiss } from '@/platform/pageLifecycle'
 import { authErrorText } from '@/presentation/auth'
 import type { AuthState } from '@/types/auth'
@@ -64,7 +64,7 @@ function logoutAll() {
     return emit('logoutAll')
   }
   confirming.value = true
-  confirmTimer = setTimeout(() => { confirming.value = false }, SSH_CONFIRM_MS)
+  confirmTimer = setTimeout(() => { confirming.value = false }, LOGOUT_ALL_CONFIRM_MS)
 }
 
 watch(() => props.state.kind, () => { confirming.value = false })

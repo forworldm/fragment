@@ -13,7 +13,12 @@ const THEME: ITheme = {
   brightMagenta: '#c6a8ff', brightCyan: '#8ae6ec', brightWhite: '#fffdf7',
 }
 
-interface Library { Terminal: typeof Terminal, FitAddon: typeof FitAddon }
+export type XtermInstance = Pick<Terminal, 'cols' | 'rows' | 'options' | 'loadAddon' | 'onTitleChange' | 'onData' | 'onBinary' | 'write' | 'open' | 'focus' | 'dispose'>
+export interface XtermLibrary {
+  Terminal: new (options: ConstructorParameters<typeof Terminal>[0]) => XtermInstance
+  FitAddon: new () => Pick<FitAddon, 'fit' | 'activate' | 'dispose'>
+}
+type Library = XtermLibrary
 let library: Promise<Library> | null = null
 
 /** Downloaded only when the first terminal opens; a failed load may be retried. */
@@ -32,20 +37,21 @@ export function loadXterm(): Promise<Library> {
 
 interface Waiter { arm(): void, done(ok: boolean): void }
 
-export function createXtermTerminal({ onInput, onTitle }: TerminalEvents): TerminalPort<HTMLElement> {
+export function createXtermTerminal({ onInput, onTitle }: TerminalEvents, { load = loadXterm }: { load?: () => Promise<XtermLibrary> } = {}): TerminalPort<HTMLElement> {
   const element = document.createElement('div')
   element.className = 'ssh-xterm-host'
   const encoder = new TextEncoder()
   const waiters = new Set<Waiter>()
   let lib: Library | null = null
-  let term: Terminal | null = null
-  let fitAddon: FitAddon | null = null
+  let term: XtermInstance | null = null
+  let fitAddon: Pick<FitAddon, 'fit' | 'activate' | 'dispose'> | null = null
   let opened = false
   let inputEnabled = false
   let disposed = false
   let size: TerminalSize = SSH_DEFAULT_SIZE
   let generation = 0
   let pending = 0
+  let writeFailed = false
 
   function build(): void {
     term = new lib!.Terminal({
@@ -62,14 +68,15 @@ export function createXtermTerminal({ onInput, onTitle }: TerminalEvents): Termi
     term.loadAddon(fitAddon)
     const owner = generation
     term.onTitleChange((title) => { if (owner === generation && !disposed) onTitle(title) })
-    term.onData(data => onInput(encoder.encode(data)))
-    term.onBinary(data => onInput(Uint8Array.from(data, ch => ch.charCodeAt(0) & 0xff)))
+    term.onData(data => { if (owner === generation && !disposed && inputEnabled) onInput(encoder.encode(data)) })
+    term.onBinary(data => { if (owner === generation && !disposed && inputEnabled) onInput(Uint8Array.from(data, ch => ch.charCodeAt(0) & 0xff)) })
     opened = false
   }
 
   function destroy(): void {
     generation += 1
     pending = 0
+    writeFailed = false
     term?.dispose()
     term = fitAddon = null
     element.replaceChildren()
@@ -93,26 +100,35 @@ export function createXtermTerminal({ onInput, onTitle }: TerminalEvents): Termi
     element,
     get isReady() { return Boolean(term) },
     async load() {
-      lib ??= await loadXterm()
+      lib ??= await load()
       if (!disposed && !term) build()
     },
     write(bytes, consumed) {
       if (!term) throw new Error('terminal not loaded')
       const owner = generation
       pending += 1
-      term.write(bytes, () => {
+      let settled = false
+      const finish = (ok: boolean) => {
+        if (settled) return
+        settled = true
         if (owner !== generation) return
         pending -= 1
-        consumed()
+        if (ok) consumed()
+        else writeFailed = true
         for (const waiter of waiters) {
-          if (pending === 0) waiter.done(true)
+          if (!ok || pending === 0) waiter.done(ok)
           else waiter.arm()
         }
-      })
+      }
+      try { term.write(bytes, () => finish(true)) }
+      catch (err) {
+        finish(false)
+        throw err
+      }
     },
     /** Stall time only counts while visible; cancelling the wait never fakes consumption. */
     flush(signal) {
-      if (signal?.aborted || disposed) return Promise.resolve(false)
+      if (signal?.aborted || disposed || writeFailed) return Promise.resolve(false)
       if (pending === 0) return Promise.resolve(true)
       return new Promise((resolve) => {
         let timer: ReturnType<typeof setTimeout> | undefined

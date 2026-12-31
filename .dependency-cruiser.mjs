@@ -155,6 +155,18 @@ export default {
       to: { path: '^src/components/(home|detail|history|layout|world)/' },
     },
     {
+      name: 'auth-independent-of-ssh',
+      severity: 'error',
+      from: { path: '^src/(controllers/auth|stores/auth|services/auth|config/auth|types/auth|presentation/auth|components/layout/AuthMenu)' },
+      to: { path: '^src/(controllers/ssh|stores/ssh|services/ssh|domain/ssh|config/ssh|types/ssh|presentation/ssh|components/ssh)' },
+    },
+    {
+      name: 'ssh-independent-of-auth',
+      severity: 'error',
+      from: { path: '^src/(controllers/ssh|stores/ssh|services/ssh|domain/ssh|config/ssh|types/ssh|presentation/ssh|components/ssh)' },
+      to: { path: '^src/(controllers/auth|stores/auth|services/auth|config/auth|types/auth|presentation/auth|components/layout/AuthMenu)' },
+    },
+    {
       name: 'views-boundary',
       severity: 'error',
       comment: 'L5 views/ 不得直接依赖 services/、app/ 或 main.ts。',

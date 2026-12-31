@@ -26,6 +26,7 @@ export const usePingSparkStore = defineStore('pingSpark', () => {
   const storageUnavailable = ref(false)
 
   let unavailableUntil = 0
+  let epoch = 0
   let running = false
   let controller: AbortController | null = null
   let users = 0
@@ -43,6 +44,7 @@ export const usePingSparkStore = defineStore('pingSpark', () => {
     if (running || !list?.length || !cfg.showPing || !cfg.showPingSparkline || isDocumentHidden()) return
     if (!force && Date.now() < unavailableUntil) return
 
+    const startedIn = epoch
     running = true
     controller?.abort()
     const ac = controller = new AbortController()
@@ -70,12 +72,13 @@ export const usePingSparkStore = defineStore('pingSpark', () => {
         const key = sparkKey(nodeId, target)
         try {
           const res = await client.probe(nodeId, target, range.from_ms, range.to_ms, 60, ac.signal)
+          if (startedIn !== epoch || ac.signal.aborted) return
           const samples = buildSparkBuckets(res.data.points, res.data.interval_seconds || 60, res.meta, SPARK_COUNT)
           next.set(key, samples.length ? { state: 'ok', samples } : { state: 'empty' })
           storageUnavailable.value = false
         }
         catch (err) {
-          if (isAbortError(err)) return
+          if (isAbortError(err) || startedIn !== epoch || ac.signal.aborted) return
           if (err instanceof BlingApiError) {
             if (err.status === 503 || err.code === 'storage_unavailable') {
               hit503 = true
@@ -90,11 +93,11 @@ export const usePingSparkStore = defineStore('pingSpark', () => {
           }
         }
       }))
-      if (!hit503) sparks.value = next
+      if (!hit503 && startedIn === epoch && !ac.signal.aborted) sparks.value = next
     }
     finally {
       if (controller === ac) controller = null
-      running = false
+      if (startedIn === epoch) running = false
     }
   }
 
@@ -121,6 +124,8 @@ export const usePingSparkStore = defineStore('pingSpark', () => {
 
   function release(): void {
     if (users <= 0 || --users > 0) return
+    epoch += 1
+    running = false
     stopWatch?.()
     stopWatch = undefined
     clearInterval(timer)
@@ -133,7 +138,9 @@ export const usePingSparkStore = defineStore('pingSpark', () => {
 
   /** Drop cached series and the 503 breaker after the website identity changed. */
   function reset(): void {
+    epoch += 1
     controller?.abort()
+    controller = null
     running = false
     unavailableUntil = 0
     sparks.value = new Map()

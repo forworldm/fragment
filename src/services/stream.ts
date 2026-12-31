@@ -107,6 +107,10 @@ export function createNodeStream(
   let candidateIdx = 0
   let retryMs = reconnectMinMs
   let consecutiveFailures = 0
+  let generation = 0
+  let fullPushes = 0
+  let snapshotRequest = 0
+  let discoveryRequest = 0
   let desiredScope: string[] | null = null
   let appliedScope = new Set<string>()
   let wsIsScoped = false
@@ -139,15 +143,19 @@ export function createNodeStream(
   }
 
   async function fetchFullOnce(signal?: AbortSignal): Promise<boolean> {
+    const owner = generation
+    const pushedBefore = fullPushes
+    const request = ++snapshotRequest
+    const stale = () => disposed || signal?.aborted || owner !== generation || pushedBefore !== fullPushes || request !== snapshotRequest
     try {
       const snap = await fetchFullSnapshot(getConfig().apiBase, signal, getFetch())
-      if (signal?.aborted || disposed) return false
+      if (stale()) return false
       handlers.onFullSnapshot(snap)
       consecutiveFailures = 0
       return true
     }
     catch (err) {
-      if (isAbortError(err) || disposed) return false
+      if (isAbortError(err) || stale()) return false
       consecutiveFailures++
       if (consecutiveFailures >= STREAM_FAILURE_LIMIT || !handlers.hasCachedNodes()) {
         handlers.onError(err)
@@ -158,9 +166,11 @@ export function createNodeStream(
   }
 
   async function refreshDiscovery(signal?: AbortSignal): Promise<void> {
+    const owner = generation
+    const request = ++discoveryRequest
     try {
       const d = await fetchDiscovery(getConfig().apiBase, signal, getFetch())
-      if (!signal?.aborted && !disposed) handlers.onDiscovery(d)
+      if (!signal?.aborted && !disposed && owner === generation && request === discoveryRequest) handlers.onDiscovery(d)
     }
     catch {
       // Some reverse proxies only forward `/stats` and `/history/*`; keep snapshot-derived state.
@@ -264,7 +274,10 @@ export function createNodeStream(
           stopPolling()
         }
         if (wsIsScoped) handlers.onPartialSnapshot(snap)
-        else handlers.onFullSnapshot(snap)
+        else {
+          fullPushes += 1
+          handlers.onFullSnapshot(snap)
+        }
         emitTransport('live', activeEndpoint)
       }
       catch {
@@ -335,6 +348,7 @@ export function createNodeStream(
 
     stop() {
       disposed = true
+      generation += 1
       started = false
       clearWsTimers()
       stopPolling()

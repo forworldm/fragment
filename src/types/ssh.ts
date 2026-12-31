@@ -1,3 +1,9 @@
+export interface Timers {
+  now(): number
+  setTimeout(fn: () => void, ms: number): unknown
+  clearTimeout(id: unknown): void
+}
+
 export type OpenError =
   | 'unavailable' | 'unsupported_version' | 'unsupported_mode' | 'invalid_request'
   | 'auth_failed' | 'locked' | 'limit_reached' | 'unknown'

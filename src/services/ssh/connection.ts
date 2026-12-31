@@ -3,19 +3,16 @@
  * timeouts and the input queue. It never reconnects, persists or touches the DOM.
  */
 import {
-  CLOSE_REASON, CONNECTION_LIMITS, FRAME, SSH_DEFAULT_WINDOW, SSH_MAX_DATA, SSH_MAX_WINDOW,
+  CLOSE_REASON, CONNECTION_LIMITS, FRAME, SSH_DEFAULT_WINDOW, SSH_MAX_DATA,
 } from '../../config/ssh.ts'
-import type { ConnectionEnd, ReadyInfo } from '../../types/ssh.ts'
+import type { ConnectionEnd, ReadyInfo, Timers } from '../../types/ssh.ts'
+import { ReceiveWindow, ReplayGate, SendQueue } from './flow.ts'
+import { Heartbeat } from './heartbeat.ts'
+export type { Timers } from '../../types/ssh.ts'
 import {
   decodeFrame, encodeClose, encodeCredit, encodeData, encodePing, encodePong, encodeResize,
   parseOpenError, parseReady, ProtocolError,
 } from './protocol.ts'
-
-export interface Timers {
-  now(): number
-  setTimeout(fn: () => void, ms: number): unknown
-  clearTimeout(id: unknown): void
-}
 
 export const SYSTEM_TIMERS: Timers = {
   now: () => Date.now(),
@@ -62,7 +59,7 @@ export interface ConnectionOptions {
 }
 
 type Phase = 'idle' | 'connecting' | 'awaiting_ready' | 'replaying' | 'interactive' | 'closed'
-type TimerName = 'open' | 'heartbeat' | 'credit' | 'pump'
+type TimerName = 'open' | 'credit' | 'pump'
 
 export function createConnection(options: ConnectionOptions): Connection {
   const { url, handlers, initialWindow = SSH_DEFAULT_WINDOW, timers = SYSTEM_TIMERS } = options
@@ -72,18 +69,13 @@ export function createConnection(options: ConnectionOptions): Connection {
   let phase: Phase = 'idle'
   let socket: SocketLike | null = null
   let appReason: number | null = null
-  let pingSentAt: number | null = null
-
-  // Receive side: recvWindow + unconsumed + pendingCredit === initialWindow
-  let recvWindow = initialWindow
-  let pendingCredit = 0
-  let replayToReceive = 0n
-  let replayToConsume = 0
-
-  // Send side
-  let sendCredit = 0
-  let queue: Uint8Array[] = []
-  let queuedBytes = 0
+  const inbound = new ReceiveWindow(initialWindow)
+  const outbound = new SendQueue(config.maxQueuedInput)
+  let replay = new ReplayGate(0n)
+  const liveness = new Heartbeat(timers, config, {
+    ping: () => trySend(encodePing()),
+    dead: reason => reason === 'timeout' ? end({ kind: 'timeout' }) : transportFailure(),
+  })
 
   const timer: Partial<Record<TimerName, unknown>> = {}
   const disarm = (name: TimerName) => {
@@ -113,9 +105,9 @@ export function createConnection(options: ConnectionOptions): Connection {
   function stop(): void {
     if (phase === 'closed') return
     phase = 'closed'
-    for (const name of ['open', 'heartbeat', 'credit', 'pump'] as const) disarm(name)
-    queue = []
-    queuedBytes = 0
+    for (const name of ['open', 'credit', 'pump'] as const) disarm(name)
+    liveness.stop()
+    outbound.clear()
     openText = ''
     const current = socket
     socket = null
@@ -136,16 +128,15 @@ export function createConnection(options: ConnectionOptions): Connection {
 
   function flushCredit(): void {
     disarm('credit')
-    if (!isReady() || pendingCredit === 0) return
-    const delta = pendingCredit
+    if (!isReady() || inbound.pendingCredit === 0) return
+    const delta = inbound.pendingCredit
     // Commit accounting only after send() returned normally.
     if (!trySend(encodeCredit(delta))) return transportFailure()
-    pendingCredit -= delta
-    recvWindow += delta
+    inbound.commit(delta)
   }
 
   function maybeInteractive(): void {
-    if (phase !== 'replaying' || replayToReceive !== 0n || replayToConsume !== 0) return
+    if (phase !== 'replaying' || !replay.done) return
     phase = 'interactive'
     handlers.onInteractive()
   }
@@ -153,19 +144,16 @@ export function createConnection(options: ConnectionOptions): Connection {
   function onData(body: Uint8Array): void {
     const size = body.byteLength
     if (size === 0) return
-    if (size > recvWindow) throw new ProtocolError('Peer exceeded output window')
-    recvWindow -= size
-    const replay = replayToReceive < BigInt(size) ? Number(replayToReceive) : size
-    replayToReceive -= BigInt(replay)
-    replayToConsume += replay
+    inbound.accept(size)
+    const replayPart = replay.receive(size)
     let settled = false
     handlers.onData(body.slice(), () => {
       if (settled) return
       settled = true
       if (!isReady()) return // stale connection: no credit, unlock or frames
-      pendingCredit += size
-      replayToConsume -= replay
-      if (pendingCredit >= initialWindow / 4) flushCredit()
+      inbound.release(size)
+      replay.consume(replayPart)
+      if (inbound.shouldFlush) flushCredit()
       else if (timer.credit === undefined) arm('credit', config.creditDelayMs, flushCredit)
       maybeInteractive()
     })
@@ -173,45 +161,22 @@ export function createConnection(options: ConnectionOptions): Connection {
 
   function pump(): void {
     disarm('pump')
-    while (phase === 'interactive' && queue.length && sendCredit > 0) {
+    while (phase === 'interactive') {
+      const chunk = outbound.next(SSH_MAX_DATA)
+      if (!chunk) return
       if ((socket?.bufferedAmount ?? 0) >= config.maxBuffered) return arm('pump', config.pumpDelayMs, pump)
-      const head = queue[0]!
-      const size = Math.min(head.byteLength, sendCredit, SSH_MAX_DATA)
-      if (!trySend(encodeData(head.subarray(0, size)))) return transportFailure()
-      sendCredit -= size
-      queuedBytes -= size
-      if (size === head.byteLength) queue.shift()
-      else queue[0] = head.subarray(size)
+      if (!trySend(encodeData(chunk))) return transportFailure()
+      outbound.commit(chunk.byteLength)
     }
-  }
-
-  function heartbeat(): void {
-    if (!isReady()) return
-    const now = timers.now()
-    if (pingSentAt === null) {
-      if (!trySend(encodePing())) return transportFailure()
-      pingSentAt = now
-    }
-    else if (now - pingSentAt >= config.idleTimeoutMs + config.heartbeatMs) {
-      // The check itself ran late (sleep / throttled tab): give queued messages one chance.
-      return arm('heartbeat', config.wakeGraceMs, () => {
-        if (pingSentAt !== null) return end({ kind: 'timeout' })
-        arm('heartbeat', config.heartbeatMs, heartbeat)
-      })
-    }
-    else if (now - pingSentAt >= config.idleTimeoutMs) {
-      return end({ kind: 'timeout' })
-    }
-    arm('heartbeat', config.heartbeatMs, heartbeat)
   }
 
   function onReady(body: Uint8Array): void {
     const info = parseReady(body)
     disarm('open')
     phase = 'replaying'
-    sendCredit = info.initialWindow
-    replayToReceive = info.replaySize
-    arm('heartbeat', config.heartbeatMs, heartbeat)
+    outbound.open(info.initialWindow)
+    replay = new ReplayGate(info.replaySize)
+    liveness.start()
     handlers.onReady(info)
     maybeInteractive()
   }
@@ -231,7 +196,7 @@ export function createConnection(options: ConnectionOptions): Connection {
     }
     if (!isReady()) throw new ProtocolError('Binary frame before Open')
 
-    pingSentAt = null
+    liveness.alive()
     switch (type) {
       case FRAME.DATA: return onData(body)
       case FRAME.PING:
@@ -240,8 +205,7 @@ export function createConnection(options: ConnectionOptions): Connection {
       case FRAME.PONG: return
       case FRAME.CREDIT: {
         const delta = new DataView(body.buffer, body.byteOffset, 4).getUint32(0)
-        if (delta < 1 || sendCredit + delta > SSH_MAX_WINDOW) throw new ProtocolError('Invalid CREDIT')
-        sendCredit += delta
+        outbound.grant(delta)
         return pump()
       }
       default: throw new ProtocolError('Unexpected frame after READY')
@@ -293,9 +257,7 @@ export function createConnection(options: ConnectionOptions): Connection {
     /** Accept or reject the whole chunk; input outside `interactive` is dropped, never replayed. */
     sendInput(bytes) {
       if (phase !== 'interactive') return 'locked'
-      if (queuedBytes + bytes.byteLength > config.maxQueuedInput) return 'overflow'
-      queue.push(bytes.slice())
-      queuedBytes += bytes.byteLength
+      if (!outbound.push(bytes)) return 'overflow'
       pump()
       return 'accepted'
     },

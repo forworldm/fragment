@@ -12,13 +12,15 @@ export function fakeClock() {
   }
   return {
     timers,
+    jump(ms: number) { now += ms },
+    pending: () => pending.size,
     advance(ms: number) {
       const target = now + ms
       for (;;) {
         const next = [...pending].filter(([, t]) => t.at <= target).sort((a, b) => a[1].at - b[1].at)[0]
         if (!next) break
         pending.delete(next[0])
-        now = next[1].at
+        now = Math.max(now, next[1].at)
         next[1].fn()
       }
       now = target
