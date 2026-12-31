@@ -86,6 +86,8 @@ export const osShort = (v: Text) => v?.split(' ').slice(0, 2).join(' ') || ''
 export function problem(error?: Issue, probe = false) {
   if (!error) return '所选时段暂无数据'
   switch (error.status) {
+    case 401:
+      return '登录后可查看历史记录'
     case 404:
       return probe ? '该目标尚无历史' : '节点已移除或暂无历史'
     case 503:

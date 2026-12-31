@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { query, ranges, type Server } from '../contract/bling'
-import { limits, type Settings } from '../contract/site'
+import { limits, type Look, type Settings } from '../contract/site'
 import { invoice } from '../domain/billing'
 import { probes, nameOf, reach, uptime, groupOf, stack } from '../domain/signal'
 import {
@@ -18,10 +18,13 @@ import {
 } from '../art/format'
 import { useHistory, useShifts } from '../state/history'
 import { useChoice } from '../state/site'
+import { useDesk } from '../state/terminal'
 import { HeaderArt, Tags } from '../ui/Common'
 import { Home } from '../ui/Home'
+import { showTerminal } from '../ui/terminal/reveal'
 import { Gauges, Hardware, ProbeDetails, TrafficBreakdown } from '../ui/Telemetry'
 import { HistoryPanel } from './History'
+import Terminal from './Terminal'
 
 interface Props {
   n: Server
@@ -30,11 +33,23 @@ interface Props {
   updated: number
   moving: boolean
   dark: boolean
+  look: Look
   ping: boolean
   poster: (id: string) => void
   targets?: Set<string>
 }
-export default function Detail({ n, nodes, settings, updated, moving, dark, ping, poster, targets }: Props) {
+export default function Detail({
+  n,
+  nodes,
+  settings,
+  updated,
+  moving,
+  dark,
+  look,
+  ping,
+  poster,
+  targets,
+}: Props) {
   const [more, setMore] = useState(false),
     lines = probes(n, more),
     toggle = () => setMore((v) => !v)
@@ -76,6 +91,12 @@ export default function Detail({ n, nodes, settings, updated, moving, dark, ping
     )
   if (value) cells.push(['剩余价值', money(value.currency, value.amount)])
   const title = nameOf(n)
+  const desk = useDesk(),
+    { tabs, activeId } = desk.view(n.id)
+  function connect() {
+    desk.open(n.id)
+    showTerminal()
+  }
   return (
     <section className="page on" id="pg-detail">
       <div className="ph">
@@ -102,6 +123,14 @@ export default function Detail({ n, nodes, settings, updated, moving, dark, ping
                 <Tags n={n} />
               </div>
               <div className="det-actions">
+                <button
+                  className="det-poster det-tty"
+                  id="detTerminal"
+                  title="打开此节点的 WebSSH 终端，需要节点 TOTP 验证码"
+                  onClick={connect}
+                >
+                  SSH 终端
+                </button>
                 <button className="det-poster" id="detPoster" data-poster={n.id} onClick={() => poster(n.id)}>
                   估算海报
                 </button>
@@ -132,6 +161,7 @@ export default function Detail({ n, nodes, settings, updated, moving, dark, ping
           </div>
         ))}
       </div>
+      <Terminal {...{ id: n.id, nodes, look, dark }} />
       <div className="home-row">
         {home && (
           <Home
@@ -142,6 +172,9 @@ export default function Detail({ n, nodes, settings, updated, moving, dark, ping
               moving,
               dark,
               duty: settings.duty_room === 'on',
+              remote: tabs.find((tab) => tab.id === activeId) ?? null,
+              tabs: tabs.length,
+              connect,
             }}
           />
         )}

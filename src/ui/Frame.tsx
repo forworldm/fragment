@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Link, Mode, Page, Settings } from '../contract/site'
 import type { Server } from '../contract/bling'
 import { portrait } from '../contract/site'
@@ -32,6 +32,7 @@ export const Ambient = memo(function Ambient() {
   )
 })
 interface FrameProps {
+  children?: ReactNode
   settings: Settings
   page: Page
   link: Link
@@ -46,7 +47,7 @@ interface FrameProps {
     toggle: () => void
   }
 }
-export function Header({ settings: s, page, link, updated, appearance: a }: FrameProps) {
+export function Header({ settings: s, page, link, updated, appearance: a, children }: FrameProps) {
   const [tip, setTip] = useState<CSSProperties | null>(null)
   useEffect(() => {
     if (tip) {
@@ -55,7 +56,13 @@ export function Header({ settings: s, page, link, updated, appearance: a }: Fram
     }
   }, [tip])
   const mode = a.hud ? (a.dark ? 'dark' : 'light') : a.mode
-  const live = { opening: '正在连接', live: '实时连接', polling: '轮询更新', lost: '连接中断' }[link]
+  const live = {
+    opening: '正在连接',
+    live: '实时连接',
+    polling: '轮询更新',
+    lost: '连接中断',
+    denied: '需要登录',
+  }[link]
   return (
     <header className="top">
       <a className="brand" href="#/">
@@ -92,7 +99,7 @@ export function Header({ settings: s, page, link, updated, appearance: a }: Fram
         <span
           title={updated != null ? `${live} · 快照 ${time(updated, true)}` : live}
           id="live"
-          className={`live ${link === 'lost' ? 'bad' : link === 'opening' ? '' : 'ok'}`}
+          className={`live ${link === 'lost' || link === 'denied' ? 'bad' : link === 'opening' ? '' : 'ok'}`}
         >
           <i />
           <em id="liveTxt">{live}</em>
@@ -141,6 +148,7 @@ export function Header({ settings: s, page, link, updated, appearance: a }: Fram
           </svg>
           <span>{a.label}</span>
         </button>
+        {children}
         {tip && (
           <div className="nm-pal-tip is-on" style={tip} role="status">
             PALETTE · {a.label} · {a.dark ? '深色' : '浅色'}

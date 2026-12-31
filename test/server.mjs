@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, resolve } from 'node:path'
 import { WebSocketServer } from 'ws'
+import { createRemote } from './support/remote.ts'
 
 const sample = JSON.parse(await readFile(new URL('./sample.json', import.meta.url), 'utf8')).servers[0]
 const locations = [
@@ -164,9 +165,12 @@ function history(q, server) {
   return { meta, data }
 }
 
-export async function start() {
+/** `mode` is the login deployment, see AuthMode in support/remote.ts. */
+export async function start({ mode = 'none', port = 0 } = {}) {
   const dir = resolve('dist')
+  const remote = createRemote({ mode })
   const s = {
+    remote,
     frame: fleet(),
     config: { boot_screen: 'off' },
     urls: [],
@@ -187,6 +191,7 @@ export async function start() {
       })
       res.end(JSON.stringify(body))
     }
+    if (await remote.http(req, res)) return
     if (path.startsWith('/api/')) {
       s.urls.push(req.url)
       if (path === '/api/v1/nodes/stats') return json(s.frame)
@@ -220,6 +225,7 @@ export async function start() {
   })
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (req, raw, head) => {
+    if (remote.upgrade(req, raw, head)) return
     s.urls.push(req.url)
     if (s.noWS || req.url !== '/api/v1/nodes/stats') return raw.destroy()
     wss.handleUpgrade(req, raw, head, (ws) => {
@@ -233,7 +239,7 @@ export async function start() {
       ws.send(JSON.stringify(s.frame))
     })
   })
-  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  await new Promise((done) => server.listen(port, '127.0.0.1', done))
   s.url = `http://127.0.0.1:${server.address().port}/observatory/`
   s.send = () => {
     s.frame.updated = Date.now()
@@ -242,6 +248,7 @@ export async function start() {
   s.stop = () => {
     s.sockets.forEach((ws) => ws.terminate())
     wss.close()
+    remote.close()
     server.closeAllConnections()
     server.close()
   }

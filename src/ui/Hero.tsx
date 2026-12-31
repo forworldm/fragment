@@ -159,7 +159,13 @@ export function Stage(props: Data & { link: Link }) {
           <span className="nb-sys">
             <i className="nb-led" />
             <b className="nb-sys-t">
-              {props.link === 'lost' ? 'LINK LOST' : loaded ? 'SYSTEM ONLINE' : 'CONNECTING'}
+              {props.link === 'lost'
+                ? 'LINK LOST'
+                : props.link === 'denied'
+                  ? 'LOGIN REQUIRED'
+                  : loaded
+                    ? 'SYSTEM ONLINE'
+                    : 'CONNECTING'}
             </b>
           </span>
           <span className="nb-top-mid">

@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { limits } from './contract/site'
+import { limits, outage } from './contract/site'
 import { nameOf } from './domain/signal'
 import { useStation, useAppearance, useRoute } from './state/site'
 import { useTargets } from './state/targets'
+import { useVisit } from './state/visit'
 import { Header, Footer, Ambient, Boot } from './ui/Frame'
 import { Loading } from './ui/Common'
 import { Overview } from './views/Overview'
+import { Visitor } from './views/Visitor'
 import '@fontsource-variable/sora/index.css'
 import '@fontsource-variable/jetbrains-mono/index.css'
 import '@fontsource-variable/noto-sans-sc/index.css'
@@ -17,6 +19,7 @@ const World = lazy(() => import('./views/World'))
 const Billing = lazy(() => import('./views/Ledger'))
 const Stability = lazy(() => import('./views/Stability'))
 const Traffic = lazy(() => import('./views/Traffic'))
+const Terminal = lazy(() => import('./views/Terminal'))
 const Poster = lazy(() => import('./ui/Poster'))
 
 export default function App() {
@@ -24,7 +27,8 @@ export default function App() {
     route = useRoute()
   const { settings, nodes, link, loaded, updated, configured, now } = station
   const appearance = useAppearance(settings),
-    { moving, dark, reduced } = appearance
+    { moving, dark, look, reduced } = appearance
+  useVisit(link, station.reload)
   const targets = useTargets(nodes, settings)
   const [selected, poster] = useState<string | null>(null)
   const node = nodes.find((n) => n.id === route.id),
@@ -39,6 +43,7 @@ export default function App() {
   useEffect(() => {
     document.title = (node ? nameOf(node) + ' · ' : '') + settings.site
   }, [node, settings.site])
+  const terminal = <Terminal key={route.id} {...{ id: route.id, nodes, look, dark }} />
   function content() {
     if (page === 'dashboard')
       return (
@@ -55,7 +60,12 @@ export default function App() {
         />
       )
     if (!loaded || !configured)
-      return <div className="empty">{link === 'lost' ? '连接中断，正在重试' : <Loading large />}</div>
+      return (
+        <>
+          <div className="empty">{link === 'lost' || link === 'denied' ? outage[link] : <Loading large />}</div>
+          {page === 'detail' && terminal}
+        </>
+      )
     switch (page) {
       case 'detail':
         return node ? (
@@ -69,6 +79,7 @@ export default function App() {
               ping: route.ping,
               moving,
               dark,
+              look,
               poster,
               targets: targets.selected,
             }}
@@ -78,6 +89,7 @@ export default function App() {
             <div className="empty">
               未找到节点 · <a href="#/">返回总览</a>
             </div>
+            {terminal}
           </section>
         )
       case 'duty':
@@ -96,11 +108,13 @@ export default function App() {
     <>
       <Boot {...{ settings, nodes, loaded, reduced, configured }} />
       <Ambient />
-      <Header {...{ settings, page, appearance, link, updated }} />
+      <Header {...{ settings, page, appearance, link, updated }}>
+        <Visitor settings={settings} />
+      </Header>
       <main>
-        {loaded && link === 'lost' && (
+        {loaded && (link === 'lost' || link === 'denied') && (
           <div role="status" className="history-error">
-            连接中断 · 当前为上次快照
+            {link === 'lost' ? '连接中断' : '登录已过期'} · 当前为上次快照
           </div>
         )}
         <Suspense fallback={<Loading large />}>{content()}</Suspense>

@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Server, Snapshot } from '../contract/bling'
-import { defaults, limits, type Page, type Settings, type Link, type Mode } from '../contract/site'
+import { defaults, limits, type Page, type Settings, type Link, type Look, type Mode } from '../contract/site'
 import { settings } from '../io/http'
 import { connect } from '../io/stream'
 import { get, put } from '../platform/storage'
-import { observe } from '../theatre/events'
+import { forget, observe } from '../theatre/events'
 import { thresholds } from '../theatre/behavior'
 import { useArchiveLife } from './history'
 import { Rates } from './rates'
@@ -16,7 +16,8 @@ export function useStation() {
   const [link, setLink] = useState<Link>('opening')
   const [now, stamp] = useState(Date.now)
   const [trace] = useState(() => new Rates())
-  const keep = useArchiveLife()
+  const archive = useArchiveLife()
+  const restart = useRef((_clear: boolean) => {})
   useEffect(() => {
     const stop = new AbortController()
     let current: Snapshot | undefined,
@@ -28,16 +29,34 @@ export function useStation() {
       if (current) observe(current.servers)
       setConfig(value)
     })
-    const close = connect((snapshot, via) => {
+    const accept = (snapshot: Snapshot, via: Link) => {
       current = snapshot
       const ids = new Set(snapshot.servers.map((n) => n.id))
-      keep(ids)
+      archive.limitTo(ids)
       trace.accept(snapshot.servers, Date.now())
       if (configured) observe(snapshot.servers)
       setFrame(snapshot)
       setLink(via)
       stamp(Date.now())
-    }, setLink)
+    }
+    let close = connect(accept, setLink)
+    // Another identity may see other data: start over, and drop what the old one fetched on request.
+    restart.current = (clear) => {
+      close()
+      if (clear) {
+        current = undefined
+        archive.limitTo(new Set())
+        trace.accept([], Date.now())
+        forget()
+        setFrame(undefined)
+      } else {
+        // Requests sent before the sign-in would come back with the old 401.
+        archive.setVisible(false)
+        archive.setVisible(!document.hidden)
+      }
+      setLink('opening')
+      close = connect(accept, setLink)
+    }
     return () => {
       stop.abort()
       close()
@@ -47,7 +66,7 @@ export function useStation() {
     if (!frame || !config) return
     const timer = window.setInterval(() => {
       if (!document.hidden) {
-        if (link !== 'lost') observe(frame.servers)
+        if (link !== 'lost' && link !== 'denied') observe(frame.servers)
         stamp(Date.now())
       }
     }, 5000)
@@ -62,6 +81,7 @@ export function useStation() {
     configured: !!config,
     settings: config ?? defaults,
     rates: trace.read,
+    reload: (clear: boolean) => restart.current(clear),
   }
 }
 
@@ -155,5 +175,16 @@ export function useAppearance(s: Settings) {
     }
   }, [hud, dark, moving, mode, pal, s])
   const label = hud ? colors[+pal] : { auto: '自动', light: '浅色', dark: '深色' }[mode]
-  return { hud, moving, cycle, label, reduced, dark, mode, toggle: () => setMotion(moving ? 'off' : 'on') }
+  const look: Look = hud ? (looks[+pal % 3] as Look) : 'classic'
+  return {
+    hud,
+    look,
+    moving,
+    cycle,
+    label,
+    reduced,
+    dark,
+    mode,
+    toggle: () => setMotion(moving ? 'off' : 'on'),
+  }
 }

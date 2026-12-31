@@ -16,7 +16,7 @@ export function useArchiveLife() {
       archive.setVisible(false)
     }
   }, [])
-  return (ids: Set<string>) => archive.limitTo(ids)
+  return archive
 }
 export function useHistory(queries: RequestKey[]) {
   const signature = JSON.stringify(queries)

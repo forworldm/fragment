@@ -1,6 +1,6 @@
 import type { Snapshot } from '../contract/bling'
 import type { Link } from '../contract/site'
-import { poll, root, snapshot } from './http'
+import { poll, RequestError, root, snapshot } from './http'
 
 // Only an unfiltered stream is authoritative for removals. No discovery round trip.
 export function connect(accept: (data: Snapshot, via: Link) => void, status: (state: Link) => void) {
@@ -25,17 +25,21 @@ export function connect(accept: (data: Snapshot, via: Link) => void, status: (st
   async function fallback() {
     if (!visible() || live || controller) return
     polling = true
+    let wait = 2000
     const request = new AbortController()
     controller = request
     try {
       const body = await poll(request.signal)
       if (!request.signal.aborted && visible() && !live) accept(body, 'polling')
-    } catch {
-      if (!request.signal.aborted && !live) status('lost')
+    } catch (error) {
+      // Signing in restarts the stream at once, so a 401 needs no fast retry.
+      const denied = error instanceof RequestError && error.status === 401
+      if (denied) wait = 15000
+      if (!request.signal.aborted && !live) status(denied ? 'denied' : 'lost')
     } finally {
       if (controller === request) {
         controller = undefined
-        if (polling && visible()) nextPoll = window.setTimeout(fallback, 2000)
+        if (polling && visible()) nextPoll = window.setTimeout(fallback, wait)
       }
     }
   }

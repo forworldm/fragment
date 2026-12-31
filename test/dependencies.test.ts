@@ -7,7 +7,7 @@ import ts from 'typescript'
 const policy: Record<string, string[]> = {
   contract: [],
   io: ['contract'],
-  platform: [],
+  platform: ['contract'],
   domain: ['contract'],
   theatre: ['contract', 'domain', 'platform'],
   art: ['contract', 'domain', 'theatre'],
@@ -60,6 +60,11 @@ function references(file: string) {
   assert.doesNotMatch(content, /komari|\/api\/clients|\/api\/rpc|@ts-ignore|@ts-nocheck|\.uuid\b/i, file)
   return references.flatMap((spec) => {
     if (!spec.startsWith('.')) {
+      // The terminal emulator is an environment adapter. It is the only package below the React layers.
+      if (file === 'platform/xterm.ts') {
+        assert.match(spec, /^@xterm\//)
+        return []
+      }
       assert.ok(['state', 'ui', 'views', 'App.tsx', 'main.tsx'].includes(layers(file)), `Framework in ${file}`)
       assert.match(spec, /^(react($|[-/])|@fontsource-variable\/)/)
       return []
@@ -111,4 +116,28 @@ test('M16: imports, types, reexports and lazy imports form a reachable DAG', () 
     'Orphan modules',
   )
   visitGraph(packages, 'main.tsx')
+})
+test('Identity, terminals and node data only meet in state/visit', () => {
+  const area = (file: string) =>
+    /(^|\/)(access|AccessMenu)(\/|\.)/.test(file)
+      ? 'access'
+      : /(^|\/)(terminal|xterm|hints|remote)(\/|\.)/i.test(file)
+        ? 'terminal'
+        : 'station'
+  for (const file of codeFiles('src')) {
+    const mine = area(file)
+    for (const target of references(file)) {
+      const other = area(target)
+      if (mine !== 'station' && other !== 'station')
+        assert.equal(other, mine, `${file} must not know ${target}`)
+      if (mine !== 'station' && layers(file) !== 'views')
+        assert.doesNotMatch(target, /^state\/(site|archive|history|rates|targets|visit)/, file)
+    }
+  }
+  assert.deepEqual(
+    references('state/visit.ts')
+      .filter((f) => layers(f) === 'state')
+      .sort(),
+    ['state/access/index.ts', 'state/terminal/index.ts'],
+  )
 })

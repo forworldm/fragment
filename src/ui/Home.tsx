@@ -1,5 +1,6 @@
 import { useLayoutEffect, useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import type { Server, Probe } from '../contract/bling'
+import type { SshTabView } from '../contract/terminal'
 import { detailLink } from '../contract/site'
 import { nameOf, percent, groupOf, reach, stats, uptime } from '../domain/signal'
 import { HomeScene } from '../art/home/scene'
@@ -17,6 +18,7 @@ import { ms, pct, runtime, speed } from '../art/format'
 import { MOOD_LABEL, moodOf, trackOf } from '../theatre/behavior'
 import { characterOf } from '../theatre/cast'
 import { listen } from '../theatre/events'
+import { remoteCue } from '../theatre/remote'
 import { MOMENTS } from '../theatre/script'
 import { moodClass, useScene, useSceneTip } from './Scene'
 
@@ -27,8 +29,11 @@ interface Props {
   moving: boolean
   duty: boolean
   dark: boolean
+  remote: SshTabView | null
+  tabs: number
+  connect: () => void
 }
-export function Home({ n, nodes, lines, moving, duty, dark }: Props) {
+export function Home({ n, nodes, lines, moving, duty, dark, remote, tabs, connect }: Props) {
   const { scene, canvas } = useScene(HomeScene, moving),
     tip = useSceneTip('homeTip'),
     pokes = useRef(0)
@@ -71,6 +76,22 @@ export function Home({ n, nodes, lines, moving, duty, dark }: Props) {
       }),
     [n.id, guest?.id, scene],
   )
+  const phase = remote?.phase,
+    heard = useRef(phase)
+  useLayoutEffect(() => {
+    scene.current!.remote = { tabs, live: phase === 'ready' }
+  }, [tabs, phase, scene])
+  useEffect(() => {
+    const before = heard.current
+    heard.current = phase
+    if (
+      online &&
+      remote &&
+      before !== phase &&
+      ['ready', 'retry_wait', 'disconnected', 'ended'].includes(phase!)
+    )
+      scene.current?.say('owner', remoteCue(remote).line)
+  }, [phase])
   const job = mood === 'idle' ? activity(now, n.id.length, !!guest) : mood
   const doing = {
     offline: '断电了，在沙发上睡着',
@@ -152,7 +173,10 @@ export function Home({ n, nodes, lines, moving, duty, dark }: Props) {
       scene.current?.say('owner', c.poke[pokes.current++ % c.poke.length], 3000)
     else if (click && hit === 'guest' && guest) location.hash = detailLink(guest.id)
     else if (click && hit === 'muse') location.hash = '/'
-    else if (hit === 'owner')
+    else if (click && hit?.startsWith('mon-')) {
+      tip.hide()
+      connect()
+    } else if (hit === 'owner')
       tip.show(
         e,
         <>
@@ -175,16 +199,18 @@ export function Home({ n, nodes, lines, moving, duty, dark }: Props) {
         </>,
       )
     else {
-      const f = hit && facts[hit.startsWith('mon-') ? 'monitors' : hit]
+      const screen = !!hit?.startsWith('mon-'),
+        f = hit && facts[screen ? 'monitors' : hit]
       tip.show(
         e,
         f ? (
           <>
             <b>{f[0]}</b>
             {f[1]}
+            {screen && ` · 点一下${tabs ? '回到' : '打开'} SSH 终端`}
           </>
         ) : null,
-        false,
+        screen,
       )
     }
   }

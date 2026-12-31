@@ -18,6 +18,11 @@ const storeKey = 'duty-moments'
 export const found: Found = saved(storeKey, {})
 export const log: EventLine[] = []
 const recipients = new Set<(e: EventLine) => void>()
+/** Signed out: names and moods of the previous visit must not stay on the board. */
+export function forget() {
+  log.length = 0
+  prune(new Set())
+}
 export function listen(listener: (e: EventLine) => void) {
   recipients.add(listener)
   return () => {

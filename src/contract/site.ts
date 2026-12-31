@@ -3,7 +3,10 @@ export type Layout = 'medium' | 'large' | 'list' | 'probe'
 export type Mode = 'light' | 'dark' | 'auto'
 export type Page = 'dashboard' | 'duty' | 'traffic' | 'stability' | 'worldmap' | 'billing' | 'detail'
 export type Theme = 'ice' | 'rose' | 'white'
-export type Link = 'opening' | 'live' | 'polling' | 'lost'
+/** The palette family in use. Dark or light is a separate choice. */
+export type Look = Theme | 'classic'
+export type Link = 'opening' | 'live' | 'polling' | 'lost' | 'denied'
+export const outage = { lost: '连接中断，正在重试', denied: '未授权（401）· 节点数据需要登录后查看' }
 export type Coords = Record<string, [number, number]>
 export type Limits = { cpu: number; ram: number; disk: number }
 export interface Settings {

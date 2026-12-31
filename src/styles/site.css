@@ -24,6 +24,8 @@
 @import './22-detail.css';
 @import './23-pages.css';
 @import './24-hud.css';
+@import './25-access.css';
+@import './26-terminal.css';
 @import './bling.css';
 @source '../ui';
 @source '../views';

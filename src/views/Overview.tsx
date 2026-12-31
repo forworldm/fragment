@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { query, type Server, type RequestKey, type RateSample } from '../contract/bling'
-import { type Layout, type Settings, type Link, limits } from '../contract/site'
+import { type Layout, type Settings, type Link, limits, outage } from '../contract/site'
 import { groupOf, matches, nameOf, probes, reach, sortBy, watch } from '../domain/signal'
 import { useHistory, useShifts } from '../state/history'
 import { useChoice } from '../state/site'
@@ -240,11 +240,15 @@ export function Overview({ nodes, settings: s, loaded, link, attention, targets,
                   />
                 ))}
               </div>
-            ) : !loaded && link !== 'lost' ? (
+            ) : !loaded && link !== 'lost' && link !== 'denied' ? (
               <Loading large />
             ) : (
               <div className="empty">
-                {!loaded ? '连接中断，正在重试' : !nodes.length ? '暂无节点' : '没有匹配的节点'}
+                {!loaded
+                  ? outage[link === 'denied' ? 'denied' : 'lost']
+                  : !nodes.length
+                    ? '暂无节点'
+                    : '没有匹配的节点'}
               </div>
             )}
           </div>

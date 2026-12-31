@@ -1,7 +1,8 @@
 import { HOUR, type History, type Kind, type RequestKey, type Issue, type Snapshot } from '../contract/bling'
 import { defaults, type Settings } from '../contract/site'
 
-export const root = '/api/v1/nodes'
+export const base = '/api/v1/'
+export const root = base + 'nodes'
 function positions(raw: unknown) {
   if (typeof raw !== 'string') return raw || {}
   if (raw.trim().startsWith('{')) {
