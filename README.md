@@ -17,7 +17,11 @@
 - **在线状态与元数据**：
   - 由 `ip_probe.ipv4/ipv6.online` 推导协议栈状态（`V4+V6` / `IPv4` / `IPv6` / `OFFLINE`），并在两项均为 `null` 时结合 `GET /api/v1/nodes` 的 `online` 判定；严格区分 `metadata.region`（配置地区）与 `ip_probe.*.reported_region`（IP 探测地区，回退时以虚线边框标注）。
   - 首页支持按 `metadata.tags`（默认）、`region`、`provider` 三个维度分组筛选，以及 `全部 / 仅在线 / 仅离线` 状态过滤；`metadata.custom` 以虚线标签展示。
-  - 移除了 Bling 不存在的登录/后台入口、私有备注、`arch`、`agent_version` 等字段。
+  - 不包含 Bling 不存在的后台入口、私有备注、`arch`、`agent_version` 等字段。
+- **网站登录**：顶栏钥匙按钮，支持查看会话有效期、退出当前会话 / 全部会话。登录完全由用户主动触发：任何 `401` 都不会弹出登录框。
+- **WebSSH（协议 v2）**：节点详情页 Hero 正下方。节点 TOTP 验证、最多 8 个标签页、双击或 F2 重命名、OSC 标题、断线自动重连（恢复令牌 + 输出游标）、令牌失效后输入 TOTP 接管、刷新页面后从「存档」恢复、结束会话二次确认、离开页面提醒。
+  - 令牌、验证码、密码、终端输出从不写入 `localStorage`；仅保存会话 ID、标签名与时间（键 `bling-pixel-ssh-recovery`，24 小时）。
+  - `auth` / `ssh` 路径由 `apiBase` 去掉末尾 `/nodes` 推导，子路径部署无需额外配置。
 - **严格空值与流量/周期语义**：
   - 所有可选采集值缺失（`null`）均显示 `—` 与虚线空条，绝不误作 `0`。
   - 周期流量按 `traffic.total - snapshots.*.*` 计算；支持 `sum` / `max` / `tx` / `rx` 四种计费口径。当套餐周期为 `quarterly` / `semi_annual` / `one_time` 或缺少对应计费快照时，回退展示自然月流量且**不套用**套餐额度进度条。
@@ -52,6 +56,10 @@ npm test               # 运行 Node 内置单元测试（含架构边界与无�
 npm run check:deps     # 使用 dependency-cruiser 校验模块依赖图与分层约束
 npm run typecheck      # 仅运行 vue-tsc 类型检查
 npm run build          # vue-tsc 类型检查并构建纯静态产物到 dist/
+npm run mock           # 本地模拟后端 http://127.0.0.1:8080（账号 admin / example-password，需先 build）
+                       # MOCK_AUTH_MODE=none|web|all；TOTP：curl -X POST http://127.0.0.1:8080/__test/totp
+npx playwright install --with-deps chromium   # 首次运行 e2e 前安装无头浏览器
+npm run test:e2e       # 构建并运行 Playwright 端到端测试
 npm run preview        # 本地预览 dist/
 ```
 
@@ -108,9 +116,20 @@ server {
         proxy_read_timeout 120s;
     }
 
+    # WebSSH：需要转发 Upgrade 头，并保留 Host 以通过 Origin 校验
+    location ~ ^/api/v1/nodes/[^/]+/ssh$ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1h;
+    }
+
     # 注意：proxy_pass 末尾不要加 URI 路径，避免 Nginx 解码并折叠节点 ID 中的 %2F
     location /api/ {
         proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $http_host;   # 登录接口校验 Origin 与 Host
     }
 }
 ```

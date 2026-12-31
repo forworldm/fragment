@@ -248,3 +248,34 @@ flowchart TD
 - `npm run check:deps`：通过 `.dependency-cruiser.mjs` 校验全部层级白名单、禁止循环依赖与禁止跨特性组件依赖。
 - `npm test`：包含 `test/architecture.test.mjs`（基于 TypeScript AST 校验 `.ts` 与 `.vue` 的模块边界、循环依赖、纯层禁止框架/DOM/CSS 变量泄漏）以及领域、服务、图表/展示、Pinia Store 单元测试。
 - `npm run build`：`vue-tsc --build && vite build` 严格类型检查与生产构建。
+
+---
+
+## 4. 网站登录与 WebSSH
+
+### 4.1 新增模块（依赖仍为单向无环）
+
+| 层级 | 模块 | 单一职责 |
+| --- | --- | --- |
+| L0 | `types/{auth,ssh}.ts`、`config/{auth,ssh,sshHints,apiRoot}.ts` | DTO 与端口接口、协议常量与上限、恢复记录字段白名单 |
+| L1 | `domain/ssh/policy.ts` | 连接结束后的处置、重连预算（纯函数） |
+| L1 | `domain/ssh/paneForm.ts` | 验证表单状态机：连接中锁定、错误只归属本次提交 |
+| L1 | `platform/xterm.ts`、`platform/pageLifecycle.ts` | xterm 适配（懒加载、顺序写入、flush）、页面生命周期与浮层关闭 |
+| L2 | `services/ssh/protocol.ts` / `connection.ts` / `hintStore.ts` | v2 编解码 / 单条 WebSocket 生命周期与双向流控 / 恢复记录持久化 |
+| L2 | `services/authApi.ts` | 认证 HTTP 客户端与错误分类 |
+| L3 | `controllers/{sshSession,sshWorkspace,authSession}.ts` | **新增层**：无框架状态机；终端、连接、存储均经注入 |
+| L3 | `stores/{ssh,auth}.ts` | 控制器的响应式门面 |
+| L4 | `components/ssh/*`、`components/layout/AuthMenu.vue` | 纯展示（`SshAction` 事件向上） |
+| L5 | `views/SshDock.vue` | 绑定 store 与终端面板 |
+| L6 | `app/session.ts` | 协调互不依赖的认证、SSH 与节点数据 |
+
+`views → components → presentation`，`stores → controllers → domain / services → config → types`。
+
+### 4.2 不变量
+
+1. replay 字节全部被终端消费前输入保持锁定；游标只在连续消费后前进。
+2. TOTP 永不自动重放；自动重连只使用恢复令牌，且有单轮次数/时长与滚动窗口双重上限。
+3. 新终端 Ready 校验通过前不丢弃旧屏幕；新建失败不影响旧会话。
+4. 节点数据刷新、路由切换不销毁终端（DOM 元素由适配器持有，面板只做挂载/摘除）。
+5. 节点数据不等待登录；仅服务端确认的登录/退出才重新拉取，退出时清除令牌与已拉取数据。
+6. 关闭标签 / 页面只断开传输；只有「结束会话」二次确认后发送 `user_terminate`。
