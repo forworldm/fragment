@@ -19,7 +19,8 @@ export default defineConfig(({ mode }) => {
       host: '127.0.0.1',
       port: 5173,
       proxy: {
-        '/api': { target, changeOrigin: true, ws: true },
+        // Keep the browser's Host so it matches Origin: login and WebSSH verify it.
+        '/api': { target, changeOrigin: false, ws: true },
       },
     },
   }

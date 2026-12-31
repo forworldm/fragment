@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import '@/styles/detail.css'
 import { storeToRefs } from 'pinia'
-import { computed, ref, toRef, watch } from 'vue'
+import { computed, ref, toRef, useTemplateRef, watch } from 'vue'
 import NodeHero from '@/components/detail/NodeHero.vue'
 import NodeSocketsPanel from '@/components/detail/NodeSocketsPanel.vue'
 import NodeTrafficBreakdown from '@/components/detail/NodeTrafficBreakdown.vue'
@@ -23,6 +23,7 @@ import { resolutionStepLabel } from '@/presentation/labels'
 import { useConfigStore } from '@/stores/config'
 import { useHistoryPreferencesStore } from '@/stores/historyPreferences'
 import { useNodesStore } from '@/stores/nodes'
+import SshDock from './SshDock.vue'
 
 const props = defineProps<{ id: string }>()
 const nodeId = toRef(props, 'id')
@@ -82,6 +83,7 @@ const {
 
 const showSection = (name: Exclude<HistorySectionTab, 'all'>) => section.value === 'all' || section.value === name
 const expandLiveProbes = ref(false)
+const sshDock = useTemplateRef<InstanceType<typeof SshDock>>('sshDock')
 
 watch(nodeId, () => { expandLiveProbes.value = false })
 
@@ -102,6 +104,9 @@ const sharedAxis = computed(() => resolveLinkedHistoryAxis({
     <div class="top-actions">
       <RouterLink to="/" class="btn"><PixelIcon name="back" :size="14" />返回</RouterLink>
       <span class="grow" />
+      <button v-if="node" class="btn ssh-open" type="button" title="打开此节点的 WebSSH 终端（需要节点 TOTP 验证码）" @click="sshDock?.openTerminal()">
+        <PixelIcon name="terminal" :size="14" />SSH 终端
+      </button>
       <button v-if="node" class="btn" type="button" @click="reloadAll">
         <PixelIcon name="refresh" :size="14" />刷新历史
       </button>
@@ -114,13 +119,18 @@ const sharedAxis = computed(() => resolveLinkedHistoryAxis({
       <span class="muted num">ID: {{ id }}</span>
     </div>
 
-    <template v-else>
-      <NodeHero
-        :node="node"
-        :discovery-online="discoveryOnline.get(node.id)"
-        :updated="snapshotUpdated"
-        :show-price="config.showPrice"
-      />
+    <NodeHero
+      v-else
+      :node="node"
+      :discovery-online="discoveryOnline.get(node.id)"
+      :updated="snapshotUpdated"
+      :show-price="config.showPrice"
+    />
+
+    <!-- Outside the node guard: snapshot updates never remount or drop a live terminal. -->
+    <SshDock ref="sshDock" :node-id="id" />
+
+    <template v-if="node">
 
       <div class="sub-grid">
         <NodeTrafficBreakdown :node="node" />

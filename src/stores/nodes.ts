@@ -89,6 +89,21 @@ export const useNodesStore = defineStore('nodes', () => {
     stream = null
   }
 
+  /** Restart the stream with the current identity; `clear` also drops already fetched data. */
+  function restart({ clear = false } = {}): void {
+    stop()
+    if (clear) {
+      nodes.value = null
+      hasFullSnapshot.value = false
+      snapshotUpdated.value = 0
+      discoveryOnline.value = new Map()
+      speedHistory.value = new Map()
+      transportState.value = 'connecting'
+    }
+    nodesError.value = ''
+    start()
+  }
+
   async function refreshNow(): Promise<void> {
     await ensureStream().refreshNow()
   }
@@ -129,6 +144,7 @@ export const useNodesStore = defineStore('nodes', () => {
     commitDiscovery,
     start,
     stop,
+    restart,
     refreshNow,
     setStreamScope,
     fetchSingleNode,

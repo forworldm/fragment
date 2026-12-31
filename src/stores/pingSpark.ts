@@ -131,5 +131,15 @@ export const usePingSparkStore = defineStore('pingSpark', () => {
     stopVisibility = undefined
   }
 
-  return { sparks, storageUnavailable, refresh, acquire, release, setClient }
+  /** Drop cached series and the 503 breaker after the website identity changed. */
+  function reset(): void {
+    controller?.abort()
+    running = false
+    unavailableUntil = 0
+    sparks.value = new Map()
+    storageUnavailable.value = false
+    if (users) void refresh()
+  }
+
+  return { sparks, storageUnavailable, refresh, acquire, release, reset, setClient }
 })

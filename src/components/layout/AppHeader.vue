@@ -54,6 +54,8 @@ function logoError(event: Event) {
 
       <div class="grow" />
 
+      <slot name="actions" />
+
       <button class="btn" type="button" title="显示设置与 config.json 导入导出" @click="emit('openSettings')">
         <PixelIcon name="gear" :size="14" />
         <span class="btn-text">设置</span>

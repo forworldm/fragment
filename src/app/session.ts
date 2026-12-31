@@ -1,0 +1,52 @@
+/** Coordinates the otherwise independent auth, SSH and data modules. */
+import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { observeVisibility } from '@/platform/observers'
+import { observePageLifecycle } from '@/platform/pageLifecycle'
+import { useAuthStore } from '@/stores/auth'
+import { useNodesStore } from '@/stores/nodes'
+import { usePingSparkStore } from '@/stores/pingSpark'
+import { useSshStore } from '@/stores/ssh'
+
+/** `ready` flips once static config is loaded, so auth and SSH use the configured `apiBase`. */
+export function useSessionWiring(ready: Ref<boolean>) {
+  const auth = useAuthStore()
+  const nodes = useNodesStore()
+  const pingSparks = usePingSparkStore()
+  const ssh = useSshStore()
+  const dataEpoch = ref(0)
+  let disposers: (() => void)[] = []
+
+  function reload(clear: boolean): void {
+    nodes.restart({ clear })
+    pingSparks.reset()
+    dataEpoch.value += 1
+  }
+
+  // Node data never waits for, or prompts for, a login: these only react to explicit user actions.
+  watch(() => auth.logins, () => reload(false))
+  watch(() => auth.logouts, () => {
+    ssh.workspace().disconnectAll({ clearToken: true, reason: 'signed_out' })
+    reload(true)
+  })
+
+  watch(ready, () => {
+    void auth.refresh()
+    const workspace = ssh.workspace()
+    disposers = [
+      observeVisibility((hidden) => { if (!hidden) auth.refreshIfStale() }),
+      observePageLifecycle({
+        onOnline: () => workspace.wake(),
+        shouldWarnBeforeUnload: () => workspace.hasActive(),
+        // Only the transport closes; the remote terminal keeps running.
+        onPageHide: () => {
+          workspace.saveClosedHints()
+          workspace.disconnectAll()
+        },
+      }),
+    ]
+  }, { once: true })
+
+  onBeforeUnmount(() => disposers.forEach(dispose => dispose()))
+
+  return { dataEpoch }
+}

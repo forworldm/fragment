@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
+import AuthMenu from '@/components/layout/AuthMenu.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import ThemeSettingsModal from '@/components/layout/ThemeSettingsModal.vue'
 import PixelBackdrop from '@/components/world/PixelBackdrop.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { useThemeStore } from '@/stores/theme'
 import { useAppBootstrap } from './bootstrap'
+import { useSessionWiring } from './session'
 
 const configStore = useConfigStore()
 const themeStore = useThemeStore()
@@ -15,6 +18,9 @@ const { dark } = storeToRefs(themeStore)
 const { ready, siteIconUrl, siteName, transport } = useAppBootstrap()
 
 const showSettings = ref(false)
+const authStore = useAuthStore()
+const { state: authState } = storeToRefs(authStore)
+const { dataEpoch } = useSessionWiring(ready)
 </script>
 
 <template>
@@ -32,7 +38,19 @@ const showSettings = ref(false)
       :dark="dark"
       @open-settings="showSettings = true"
       @toggle-theme="themeStore.toggle()"
-    />
+    >
+      <template #actions>
+        <AuthMenu
+          :state="authState"
+          :login="authStore.login"
+          @opened="authStore.refreshIfStale()"
+          @closed="authStore.clearError()"
+          @logout="authStore.logout()"
+          @logout-all="authStore.logoutAll()"
+          @recheck="authStore.refresh()"
+        />
+      </template>
+    </AppHeader>
 
     <ThemeSettingsModal
       v-if="showSettings"
@@ -45,7 +63,10 @@ const showSettings = ref(false)
     />
 
     <main class="wrap content">
-      <RouterView />
+      <RouterView v-slot="{ Component, route }">
+        <!-- A confirmed sign-in / sign-out remounts the view so protected data is fetched afresh. -->
+        <component :is="Component" :key="`${String(route.name)}:${dataEpoch}`" />
+      </RouterView>
     </main>
   </template>
 </template>
