@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
-import PixelGuardian from '@/components/pixel/PixelGuardian.vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import PixelGuardian, { type GuardianMood } from '@/components/pixel/PixelGuardian.vue'
 import PixelIcon from '@/components/pixel/PixelIcon.vue'
 import { LOGOUT_ALL_CONFIRM_MS } from '@/config/auth'
 import { observeOutsideDismiss } from '@/platform/pageLifecycle'
@@ -19,6 +19,17 @@ const confirming = ref(false)
 const username = ref('')
 const password = ref('')
 const shake = ref(false)
+const reveal = ref(false)
+const passwordFocused = ref(false)
+const celebrate = ref(false)
+const mood = computed<GuardianMood>(() => {
+  if (props.state.kind === 'authenticated') return 'happy'
+  if (passwordFocused.value || reveal.value) return reveal.value ? 'peek' : 'shy'
+  return props.state.error ? 'sad' : 'idle'
+})
+let celebrateTimer: ReturnType<typeof setTimeout> | undefined
+let dialogEpoch = 0
+let mounted = true
 const root = useTemplateRef<HTMLElement>('root')
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const userInput = useTemplateRef<HTMLInputElement>('userInput')
@@ -31,6 +42,9 @@ function close(restoreFocus = false) {
   open.value = false
   confirming.value = false
   password.value = ''
+  reveal.value = false
+  passwordFocused.value = false
+  dialogEpoch += 1
   clearTimeout(confirmTimer)
   stopDismiss?.()
   emit('closed')
@@ -40,6 +54,7 @@ function close(restoreFocus = false) {
 async function toggle() {
   if (open.value) return close()
   open.value = true
+  dialogEpoch += 1
   stopDismiss = observeOutsideDismiss(root.value!, close)
   emit('opened')
   await nextTick()
@@ -47,10 +62,19 @@ async function toggle() {
 }
 
 async function submit() {
+  if (props.state.busy) return
+  const owner = dialogEpoch
   shake.value = false
   const ok = await props.login(username.value, password.value)
+  if (!mounted) return
   password.value = ''
-  if (!open.value) return
+  reveal.value = false
+  if (ok) {
+    celebrate.value = true
+    clearTimeout(celebrateTimer)
+    celebrateTimer = setTimeout(() => { celebrate.value = false }, 1600)
+  }
+  if (!open.value || owner !== dialogEpoch) return
   if (ok) return close(true)
   shake.value = true
   await nextTick()
@@ -69,6 +93,8 @@ function logoutAll() {
 
 watch(() => props.state.kind, () => { confirming.value = false })
 onBeforeUnmount(() => {
+  mounted = false
+  clearTimeout(celebrateTimer)
   clearTimeout(confirmTimer)
   stopDismiss?.()
 })
@@ -86,13 +112,15 @@ onBeforeUnmount(() => {
       title="网站登录状态（节点 TOTP 与此相互独立）"
       @click="toggle"
     >
-      <PixelIcon name="key" :size="14" class="key" />
+      <PixelIcon :name="state.kind === 'authenticated' ? 'user' : 'key'" :size="14" class="key" />
       <span class="name">{{ state.kind === 'authenticated' ? state.username : '登录' }}</span>
     </button>
 
-    <div v-if="open" class="popover box" :class="{ shake }" role="dialog" aria-label="网站登录" @animationend="shake = false">
+    <span v-if="celebrate" class="one-up display" aria-hidden="true">1UP!</span>
+
+    <div v-if="open" class="popover box" role="dialog" aria-label="网站登录">
       <div class="head">
-        <PixelGuardian :size="40" :online="state.kind === 'authenticated'" />
+        <PixelGuardian :size="44" :mood="mood" :online="state.kind !== 'disabled'" :data-mood="mood" />
         <div>
           <b>{{ state.kind === 'authenticated' ? '当前会话' : '网站登录' }}</b>
           <span class="display muted">{{ state.kind === 'authenticated' ? 'PLAYER 1 · READY' : 'INSERT COIN' }}</span>
@@ -116,7 +144,7 @@ onBeforeUnmount(() => {
             {{ confirming ? '确认退出全部会话？' : '退出全部会话' }}
           </button>
         </div>
-        <p v-if="state.error" class="error" role="alert">{{ authErrorText(state.error) }}</p>
+        <p v-if="state.error" class="error" :class="{ shake }" role="alert" @animationend="shake = false">{{ authErrorText(state.error) }}</p>
         <p class="muted note">退出后本页会关闭终端连接并重新匿名加载数据；远端终端不会被结束。</p>
       </template>
 
@@ -129,11 +157,16 @@ onBeforeUnmount(() => {
             <input ref="userInput" v-model="username" class="input" name="username" autocomplete="username" :disabled="state.busy">
           </label>
           <label><span>密码</span>
-            <input ref="passInput" v-model="password" class="input" name="password" type="password" autocomplete="current-password" :disabled="state.busy">
+            <span class="password">
+              <input ref="passInput" v-model="password" class="input" name="password" :type="reveal ? 'text' : 'password'" autocomplete="current-password" :disabled="state.busy" @focus="passwordFocused = true" @blur="passwordFocused = false">
+              <button class="btn icon" type="button" :aria-label="reveal ? '隐藏密码' : '显示密码'" :aria-pressed="reveal" @mousedown.prevent @click="reveal = !reveal">
+                <PixelIcon :name="reveal ? 'eye' : 'eye-off'" :size="14" />
+              </button>
+            </span>
           </label>
           <button class="btn submit" type="submit" :disabled="state.busy">{{ state.busy ? '正在登录…' : '登录' }}</button>
         </form>
-        <p v-if="state.error" class="error" role="alert">{{ authErrorText(state.error) }}</p>
+        <p v-if="state.error" class="error" :class="{ shake }" role="alert" @animationend="shake = false">{{ authErrorText(state.error) }}</p>
         <button v-if="state.kind === 'disabled'" class="btn sm" type="button" @click="emit('recheck')">重新检查会话</button>
       </template>
     </div>
@@ -153,6 +186,8 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
   padding: 14px;
+  max-height: calc(100svh - 80px);
+  overflow: auto;
 }
 .head { display: flex; align-items: center; gap: 10px; }
 .head div { display: grid; flex: 1; }
@@ -162,6 +197,11 @@ p, dl, dd { margin: 0; }
 form { display: grid; gap: 10px; }
 label { display: grid; gap: 4px; }
 input { width: 100%; }
+.password { display: flex; gap: 8px; min-width: 0; }
+.password .input { min-width: 0; flex: 1; }
+.password .btn { flex: none; }
+.one-up { position: absolute; z-index: 21; top: 100%; left: 50%; translate: -50% 0; color: var(--green); font-size: 14px; text-shadow: 2px 2px 0 var(--shadow); pointer-events: none; animation: rise 1.6s steps(8) forwards; }
+@keyframes rise { from { transform: translateY(14px); opacity: 1; } to { transform: translateY(-4px); opacity: 0; } }
 .submit { justify-content: center; }
 .btn:disabled { opacity: 0.6; cursor: wait; }
 .who { font-size: 18px; overflow-wrap: anywhere; }

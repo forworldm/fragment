@@ -86,6 +86,7 @@ onBeforeUnmount(() => {
       <span class="lamp" />
       <span class="text" role="status">{{ sshStatusText(tab) }}</span>
       <span v-if="tab.phase === 'retry_wait'" class="hp" :title="`本轮剩余重连次数 ${hearts}`" aria-hidden="true">
+        <span class="display">LIFE</span>
         <PixelIcon v-for="n in RETRY_LIMITS.maxRunAttempts" :key="n" :name="n <= hearts ? 'heart' : 'heart-empty'" :size="10" />
       </span>
       <bdi v-if="tab.title" class="osc muted" :title="tab.title">{{ tab.title }}</bdi>
@@ -140,12 +141,13 @@ onBeforeUnmount(() => {
 [data-tone='error'] .lamp { background: var(--red); }
 @keyframes blink { 50% { opacity: 0.3; } }
 .text { overflow-wrap: anywhere; }
-.hp { display: inline-flex; gap: 2px; color: var(--red); }
+.hp { display: inline-flex; align-items: center; gap: 3px; color: #ef6461; }
+.hp .display { margin-right: 4px; font-size: 11px; }
 .osc { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 80px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .danger, .danger:hover { background: var(--red); color: var(--bg); }
 .loadbar { height: 6px; }
-.viewport { position: relative; height: 390px; background: #15151b; }
+.viewport { position: relative; height: clamp(380px, 58svh, 560px); background: var(--terminal-bg); }
 .host { position: absolute; inset: 8px; overflow: hidden; }
 .host :deep(.ssh-xterm-host) { width: 100%; height: 100%; }
 .locked .host { opacity: 0.85; }

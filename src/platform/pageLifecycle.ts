@@ -21,10 +21,14 @@ export function observePageLifecycle(handlers: PageLifecycle): () => void {
 /** Dismiss a popover on outside press (composedPath survives re-rendered targets) or Escape. */
 export function observeOutsideDismiss(root: Element, onDismiss: (byKeyboard: boolean) => void): () => void {
   const listeners = new AbortController()
-  const options = { signal: listeners.signal }
+  const options = { signal: listeners.signal, capture: true }
   document.addEventListener('pointerdown', (event) => {
     if (!event.composedPath().includes(root)) onDismiss(false)
   }, options)
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') onDismiss(true) }, options)
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.isComposing) return
+    event.preventDefault()
+    onDismiss(true)
+  }, options)
   return () => listeners.abort()
 }

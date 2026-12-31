@@ -28,7 +28,7 @@ defineExpose({ focus: () => input.value?.focus({ preventScroll: true }) })
 <template>
   <div class="card box" data-kind="totp">
     <div class="head">
-      <PixelGuardian :size="36" :online="!grumpy" />
+      <PixelGuardian :size="36" :mood="grumpy ? 'sad' : 'idle'" />
       <div>
         <h3>{{ copy.title }}</h3>
         <span class="display muted">{{ attach ? 'LOAD GAME' : 'NEW GAME' }} · SSH v2</span>
@@ -41,22 +41,29 @@ defineExpose({ focus: () => input.value?.focus({ preventScroll: true }) })
       <button class="btn sm" type="button" :aria-pressed="!attach" :disabled="copy.connecting" @click="emit('action', { type: 'form', id: tab.id, mode: 'new' })">新建终端</button>
     </div>
 
-    <form class="row" novalidate @submit.prevent="submit">
-      <input
-        ref="input"
-        v-model="code"
-        class="input totp num"
-        data-totp-input
-        inputmode="numeric"
-        autocomplete="one-time-code"
-        spellcheck="false"
-        placeholder="验证码"
-        aria-label="节点动态验证码 TOTP"
-        :maxlength="SSH_MAX_TOTP_BYTES"
-        :disabled="copy.connecting"
-      >
-      <button class="btn go" type="submit" :disabled="tab.loading || tab.loadFailed || copy.connecting">{{ copy.submit }}</button>
+    <form novalidate @submit.prevent="submit">
+      <span class="display coin" aria-hidden="true">▶ INSERT CODE</span>
+      <div class="row">
+        <input
+          ref="input"
+          v-model="code"
+          class="input totp num"
+          data-totp-input
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          spellcheck="false"
+          placeholder="验证码"
+          aria-label="节点动态验证码 TOTP"
+          :maxlength="SSH_MAX_TOTP_BYTES"
+          :disabled="copy.connecting"
+        >
+        <button class="btn go" type="submit" :disabled="tab.loading || tab.loadFailed || copy.connecting">{{ copy.submit }}</button>
+      </div>
+      <div class="charge" aria-hidden="true"><i v-for="n in Math.min(code.length, SSH_MAX_TOTP_BYTES)" :key="n" /></div>
     </form>
+    <div v-if="copy.connecting" class="link" aria-hidden="true">
+      <span class="display">YOU</span><span class="wire" /><span class="display">NODE</span>
+    </div>
 
     <p v-if="tab.form.error" class="error" role="alert">{{ sshErrorText(tab.form.error) }}</p>
     <button v-if="tab.loadFailed" class="btn sm" type="button" @click="emit('action', { type: 'reload', id: tab.id })">终端组件加载失败，点击重试</button>
@@ -70,6 +77,14 @@ defineExpose({ focus: () => input.value?.focus({ preventScroll: true }) })
 .head { display: flex; align-items: center; gap: 10px; }
 h3, p { margin: 0; }
 h3 { font-size: 15px; font-weight: normal; }
+form { display: grid; gap: 6px; }
+.coin { color: var(--yellow); font-size: 11px; text-shadow: 1px 1px 0 var(--shadow); animation: flash 1s steps(1) infinite; }
+@keyframes flash { 50% { opacity: 0.35; } }
+.charge { display: flex; gap: 3px; height: 4px; }
+.charge i { width: 12px; flex-shrink: 1; background: var(--green); }
+.link { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.wire { flex: 1; height: 8px; background: repeating-linear-gradient(90deg, var(--green) 0 8px, var(--track) 8px 16px); animation: transfer 0.6s steps(4) infinite; }
+@keyframes transfer { to { background-position: 32px 0; } }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .totp { flex: 1; width: 0; min-width: 120px; letter-spacing: 0.3em; font-size: 16px; }
 .go { background: var(--green); color: #101b13; }

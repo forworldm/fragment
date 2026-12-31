@@ -56,6 +56,7 @@ export interface TerminalPort<E = unknown> {
   size(): TerminalSize
   setInputEnabled(enabled: boolean): void
   focus(): void
+  setTheme?(theme: Readonly<Record<string, string>>): void
   dispose(): void
 }
 

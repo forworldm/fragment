@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
+import { SSH_TERMINAL_THEME_LIGHT } from '../config/terminalTheme.ts'
 import { apiRootOf } from '../config/apiRoot.ts'
 import { createSshSession } from '../controllers/sshSession.ts'
 import { createSshWorkspace, type SshWorkspace } from '../controllers/sshWorkspace.ts'
@@ -15,6 +16,7 @@ export const useSshStore = defineStore('ssh', () => {
   const revision = ref(0)
   const opened = reactive(new Set<string>())
   const collapsed = reactive(new Map<string, boolean>())
+  let terminalTheme = SSH_TERMINAL_THEME_LIGHT
   let instance: SshWorkspace<HTMLElement> | null = null
 
   /** Created on first use so importing the store never touches the DOM or storage. */
@@ -22,7 +24,7 @@ export const useSshStore = defineStore('ssh', () => {
     if (instance) return instance
     instance = createSshWorkspace<HTMLElement>({
       hints: createHintStore({ apiBase: new URL(apiRoot(), window.location.href).href }),
-      createTerminal: createXtermTerminal,
+      createTerminal: events => createXtermTerminal(events, { theme: terminalTheme }),
       createSession: ({ nodeId, ...options }) =>
         createSshSession({ ...options, url: buildSshUrl(nodeId, window.location.href, apiRoot()) }),
     })
@@ -69,6 +71,10 @@ export const useSshStore = defineStore('ssh', () => {
     open,
     restore,
     workspace,
+    setTheme(theme: Readonly<Record<string, string>>) {
+      terminalTheme = theme
+      for (const tab of instance?.tabs() ?? []) instance?.terminal(tab.id)?.setTheme?.(theme)
+    },
     setCollapsed: (nodeId: string, value: boolean) => { collapsed.set(nodeId, value) },
   }
 })

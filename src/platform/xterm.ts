@@ -1,17 +1,9 @@
 /** xterm.js adapter: lazy loading, ordered writes + flush, view replacement and measuring. */
 import type { FitAddon } from '@xterm/addon-fit'
-import type { ITheme, Terminal } from '@xterm/xterm'
+import type { Terminal } from '@xterm/xterm'
 import { SSH_DEFAULT_SIZE, SSH_FLUSH_STALL_MS, SSH_SCROLLBACK } from '../config/ssh.ts'
+import { SSH_TERMINAL_THEME_LIGHT } from '../config/terminalTheme.ts'
 import type { TerminalEvents, TerminalPort, TerminalSize } from '../types/ssh.ts'
-
-/** A CRT screen in the site's dark pixel palette; it stays dark in the light theme too. */
-const THEME: ITheme = {
-  background: '#15151b', foreground: '#e8e4d8', cursor: '#4fd07b', cursorAccent: '#15151b',
-  selectionBackground: '#3a3a4a', black: '#2d2d38', red: '#ef6461', green: '#4fd07b', yellow: '#f2c14e',
-  blue: '#5b9cf0', magenta: '#a883f0', cyan: '#59cbd3', white: '#e8e4d8', brightBlack: '#8d8980',
-  brightRed: '#ff8a86', brightGreen: '#7ee6a1', brightYellow: '#ffd977', brightBlue: '#8bbcff',
-  brightMagenta: '#c6a8ff', brightCyan: '#8ae6ec', brightWhite: '#fffdf7',
-}
 
 export type XtermInstance = Pick<Terminal, 'cols' | 'rows' | 'options' | 'loadAddon' | 'onTitleChange' | 'onData' | 'onBinary' | 'write' | 'open' | 'focus' | 'dispose'>
 export interface XtermLibrary {
@@ -37,11 +29,12 @@ export function loadXterm(): Promise<Library> {
 
 interface Waiter { arm(): void, done(ok: boolean): void }
 
-export function createXtermTerminal({ onInput, onTitle }: TerminalEvents, { load = loadXterm }: { load?: () => Promise<XtermLibrary> } = {}): TerminalPort<HTMLElement> {
+export function createXtermTerminal({ onInput, onTitle }: TerminalEvents, { load = loadXterm, theme = SSH_TERMINAL_THEME_LIGHT }: { load?: () => Promise<XtermLibrary>, theme?: Readonly<Record<string, string>> } = {}): TerminalPort<HTMLElement> {
   const element = document.createElement('div')
   element.className = 'ssh-xterm-host'
   const encoder = new TextEncoder()
   const waiters = new Set<Waiter>()
+  let palette = { ...theme }
   let lib: Library | null = null
   let term: XtermInstance | null = null
   let fitAddon: Pick<FitAddon, 'fit' | 'activate' | 'dispose'> | null = null
@@ -61,7 +54,7 @@ export function createXtermTerminal({ onInput, onTitle }: TerminalEvents, { load
       fontSize: 13,
       lineHeight: 1.2,
       scrollback: SSH_SCROLLBACK,
-      theme: THEME,
+      theme: palette,
       disableStdin: !inputEnabled,
     })
     fitAddon = new lib!.FitAddon()
@@ -165,6 +158,10 @@ export function createXtermTerminal({ onInput, onTitle }: TerminalEvents, { load
       if (term) term.options.disableStdin = !enabled
     },
     focus: () => term?.focus(),
+    setTheme(next) {
+      palette = { ...next }
+      if (term) term.options.theme = palette
+    },
     dispose() {
       if (disposed) return
       disposed = true

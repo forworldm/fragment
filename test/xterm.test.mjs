@@ -17,7 +17,7 @@ async function harness(t) {
     callbacks = []
     fail = false
     options = {}
-    constructor() { instances.push(this) }
+    constructor(options) { this.options = options; instances.push(this) }
     onTitleChange(fn) { this.title = fn }
     onData(fn) { this.input = fn }
     onBinary() {}
@@ -64,4 +64,18 @@ test('view replacement revokes old write/input callbacks and cancels flush waite
   done(); done()
   assert.equal(await h.port.flush(), true)
   assert.deepEqual(h.consumed, [1])
+})
+
+test('changing theme preserves pending output and applies to replacement views', async t => {
+  const h = await harness(t)
+  h.write()
+  const flushing = h.port.flush()
+  h.port.setTheme({ background: '#14161d', foreground: '#e8e4d8' })
+  assert.equal(h.instances.length, 1)
+  assert.equal(h.instances[0].options.theme.background, '#14161d')
+  h.instances[0].callbacks[0]()
+  assert.equal(await flushing, true)
+  assert.deepEqual(h.consumed, [1])
+  h.port.replaceView()
+  assert.equal(h.instances[1].options.theme.background, '#14161d')
 })

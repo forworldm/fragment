@@ -30,7 +30,7 @@ export async function login(page: Page, password = 'example-password') {
   if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
   const dialog = page.getByRole('dialog', { name: '网站登录' })
   await dialog.getByLabel('用户名').fill('admin')
-  await dialog.getByLabel('密码').fill(password)
+  await dialog.getByLabel('密码', { exact: true }).fill(password)
   await dialog.getByRole('button', { name: '登录', exact: true }).click()
 }
 

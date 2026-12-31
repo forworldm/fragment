@@ -26,7 +26,8 @@ const emit = defineEmits<{ action: [action: SshAction] }>()
       <h2>
         <PixelIcon name="terminal" :size="16" />
         <span>WebSSH 终端</span>
-        <span class="muted node">· {{ nodeName }}<template v-if="collapsed && hints.length && !tabs.length"> · {{ hints.length }} 个可恢复</template></span>
+        <span class="muted node">· {{ nodeName }}</span>
+        <span v-if="collapsed" class="muted node summary">{{ tabs.length }} 个标签页保持中 · {{ hints.length }} 个可恢复</span>
       </h2>
       <button class="btn sm" type="button" @click="emit('action', { type: 'new-tab' })">+ 新终端</button>
       <button class="btn sm toggle" type="button" :aria-expanded="!collapsed" aria-label="收起 / 展开终端面板" title="收起 / 展开终端面板" @click="emit('action', { type: 'collapse', value: !collapsed })">
@@ -42,10 +43,10 @@ const emit = defineEmits<{ action: [action: SshAction] }>()
         <RouterLink v-for="other in others" :key="other.id" :to="{ name: 'node', params: { id: other.id } }">{{ other.name }}</RouterLink>
       </div>
       <div v-if="hints.length" class="line saves">
-        <span class="muted">可恢复会话（存档）：</span>
+        <span class="muted save-label"><PixelIcon name="save" :size="14" />可恢复会话（存档）：</span>
         <span v-for="hint in hints" :key="hint.sessionId" class="chip" :title="`${tabLabel(hint)}\n${hintTimeText(hint, formatDateTime)}\n用新的节点 TOTP 接管该会话`">
           <button class="restore" type="button" @click="emit('action', { type: 'restore', sessionId: hint.sessionId })">
-            <bdi>{{ tabLabel(hint) }}</bdi> · #{{ hint.sessionId.slice(0, 8) }} · TOTP 恢复
+            <PixelIcon name="save" :size="12" /><bdi>{{ tabLabel(hint) }}</bdi> · #{{ hint.sessionId.slice(0, 8) }} · TOTP 恢复
           </button>
           <button class="drop" type="button" :aria-label="`移除记录 ${tabLabel(hint)}`" @click="emit('action', { type: 'dismiss', sessionId: hint.sessionId })">
             <PixelIcon name="close" :size="9" />
@@ -69,6 +70,7 @@ h2 { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; min
 p { margin: 0; }
 .limit { padding: 6px 8px; border: 2px solid var(--yellow); }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.save-label { display: inline-flex; align-items: center; gap: 6px; }
 .chip { display: inline-flex; border: 2px dashed var(--ink); }
 .chip button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 0; background: none; cursor: pointer; }
 .chip button:hover { background: var(--track); }

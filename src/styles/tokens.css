@@ -1,5 +1,6 @@
 :root {
   --bg: #f4f0e6;
+  --terminal-bg: #1b1d24;
   --panel: #fffdf7;
   --ink: #1b1b1f;
   --muted: #77726a;
@@ -23,6 +24,7 @@
 
 :root.dark {
   --bg: #15151b;
+  --terminal-bg: #14161d;
   --panel: #1f1f28;
   --ink: #e8e4d8;
   --muted: #8d8980;

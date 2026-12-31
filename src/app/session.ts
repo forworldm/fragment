@@ -2,6 +2,8 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { observeVisibility } from '@/platform/observers'
 import { observePageLifecycle } from '@/platform/pageLifecycle'
+import { SSH_TERMINAL_THEME_DARK, SSH_TERMINAL_THEME_LIGHT } from '@/config/terminalTheme'
+import { useThemeStore } from '@/stores/theme'
 import { useAuthStore } from '@/stores/auth'
 import { useNodesStore } from '@/stores/nodes'
 import { usePingSparkStore } from '@/stores/pingSpark'
@@ -13,6 +15,8 @@ export function useSessionWiring(ready: Ref<boolean>) {
   const nodes = useNodesStore()
   const pingSparks = usePingSparkStore()
   const ssh = useSshStore()
+  const theme = useThemeStore()
+  watch(() => theme.dark, dark => ssh.setTheme(dark ? SSH_TERMINAL_THEME_DARK : SSH_TERMINAL_THEME_LIGHT), { immediate: true })
   const dataEpoch = ref(0)
   let disposers: (() => void)[] = []
 

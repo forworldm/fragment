@@ -90,8 +90,9 @@ function holdFocus(event: MouseEvent) {
 <style scoped>
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .tab { display: flex; align-items: stretch; height: 30px; border: var(--b) solid var(--ink); background: var(--panel); box-shadow: 3px 3px 0 var(--shadow); }
-.tab.on { background: var(--ink); color: var(--bg); transform: translate(3px, 3px); box-shadow: none; }
+.tab.on { background: var(--ink); color: var(--bg); transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow); animation: insert 0.16s steps(2); }
 button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; cursor: pointer; color: inherit; }
+@keyframes insert { from { transform: translate(0, -3px); } to { transform: translate(2px, 2px); } }
 .select { max-width: 16em; padding: 0 8px; }
 .select span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .x { padding: 0 6px; }
