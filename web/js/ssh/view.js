@@ -6,6 +6,8 @@ import { MAX_TOTP_BYTES, utf8Length } from "./protocol.js";
 import * as tpl from "./templates.js";
 
 const CONFIRM_MS = 3000;
+const BUSY_PHASES = new Set(["draining", "connecting"]);
+const FAIL_PHASES = new Set(["failed", "disconnected"]);
 
 export function createView(root, { workspace, getNodeName }) {
     root.classList.add("panel", "ssh-workspace");
@@ -73,6 +75,7 @@ export function createView(root, { workspace, getNodeName }) {
             actions: q("status-actions"),
             overlay: q("overlay"),
             authMode: "", // 用户主动打开的验证表单："" | "attach" | "new"
+            pendingSubmit: false, // 是否由表单提交触发当前连接尝试
             inputError: "",
             confirming: null,
             loadFailed: false,
@@ -103,18 +106,35 @@ export function createView(root, { workspace, getNodeName }) {
         );
     }
 
+    function syncAuthState(pane, state) {
+        if (pane.lastPhase === state.phase) {
+            // 同步拒绝（如 attachWithTotp 的 rate_limited）不改变 phase：
+            // 仅同步本次提交错误并解除提交锁，保留用户所选模式。
+            if (state.phase === "auth" && pane.pendingSubmit) {
+                pane.pendingSubmit = false;
+                pane.inputError = state.error;
+            }
+            return;
+        }
+        pane.lastPhase = state.phase;
+        pane.inputError = state.phase === "auth" ? state.error : "";
+        clearTimeout(pane.confirming);
+        pane.confirming = null;
+        const submitting = pane.pendingSubmit;
+        if (submitting && BUSY_PHASES.has(state.phase)) return;
+        pane.pendingSubmit = false;
+        if (submitting && FAIL_PHASES.has(state.phase)) {
+            pane.inputError = state.error;
+            return;
+        }
+        pane.authMode = "";
+    }
+
     function renderPane(tab) {
         const pane = paneFor(tab);
         const state = tab.session.snapshot();
-        const changed = pane.lastPhase !== state.phase;
-        if (changed) {
-            pane.lastPhase = state.phase;
-            // 会话进入新阶段后，之前手动打开的表单与确认状态作废。
-            pane.authMode = "";
-            pane.inputError = "";
-            clearTimeout(pane.confirming);
-            pane.confirming = null;
-        }
+        syncAuthState(pane, state);
+        const connecting = pane.pendingSubmit && BUSY_PHASES.has(state.phase);
         const showAuth = state.phase === "auth" || pane.authMode !== "";
         const showEnded = state.phase === "ended" && !showAuth;
         const attach = Boolean(state.sessionId) && pane.authMode !== "new";
@@ -136,9 +156,10 @@ export function createView(root, { workspace, getNodeName }) {
             attach,
             hasSession: Boolean(state.sessionId),
             canResume: state.canResume,
-            error: pane.inputError || (state.phase === "auth" ? state.error : ""),
+            error: pane.inputError,
             loading: !tab.terminal.isReady && !pane.loadFailed,
             loadFailed: pane.loadFailed,
+            connecting,
         };
         const overlayKey = showAuth
             ? [getLang(), ...Object.values(form)].join()
@@ -225,8 +246,8 @@ export function createView(root, { workspace, getNodeName }) {
         const before = tab && panes.get(tabId)?.lastPhase;
         render();
         if (!tab) return;
-        // 后台节点的会话状态也要落到它自己的面板上。
-        if (panes.has(tabId) && tab.nodeId !== nodeId) renderPane(tab);
+        // 后台节点或当前节点折叠时，也要同步会话状态，避免展开后误判提交状态。
+        if (panes.has(tabId) && (tab.nodeId !== nodeId || isCollapsed())) renderPane(tab);
         const phase = tab.session.snapshot().phase;
         if (tab === activeTab() && before !== phase && (phase === "ready" || phase === "auth")) {
             focusPane();
@@ -259,10 +280,14 @@ export function createView(root, { workspace, getNodeName }) {
     function paneAction(tab, pane, action) {
         const { session } = tab;
         if (action === "retry") {
+            pane.pendingSubmit = false;
             pane.authMode = "";
             session.retry();
-        } else if (action === "disconnect") session.disconnect();
-        else if (action === "totp-attach" || action === "totp-new") {
+        } else if (action === "disconnect") {
+            pane.pendingSubmit = false;
+            pane.authMode = "";
+            session.disconnect();
+        } else if (action === "totp-attach" || action === "totp-new") {
             pane.authMode = action === "totp-new" ? "new" : "attach";
             pane.inputError = "";
             renderPane(tab);
@@ -329,6 +354,7 @@ export function createView(root, { workspace, getNodeName }) {
         const tab = workspace.get(id);
         if (!tab || !tab.terminal.isReady) return;
         const pane = panes.get(id);
+        if (pane.pendingSubmit) return;
         const input = event.target.querySelector("[data-totp-input]");
         const code = input.value;
         input.value = ""; // 验证码只在本次调用栈内存在
@@ -338,7 +364,8 @@ export function createView(root, { workspace, getNodeName }) {
             return;
         }
         const attach = Boolean(tab.session.snapshot().sessionId) && pane.authMode !== "new";
-        pane.authMode = "";
+        pane.authMode = attach ? "attach" : "new";
+        pane.pendingSubmit = true;
         pane.inputError = "";
         if (attach) tab.session.attachWithTotp(code);
         else tab.session.connectNew(code);

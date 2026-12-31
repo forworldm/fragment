@@ -145,10 +145,16 @@ export function endedHtml(nodeId, endReason) {
         </div>`;
 }
 
-export function authHtml(nodeId, { attach, hasSession, canResume, error, loading, loadFailed }) {
+export function authHtml(nodeId, { attach, hasSession, canResume, error, loading, loadFailed, connecting = false }) {
     const seg = (mode, key, pressed) =>
-        `<button type="button" data-pane-action="${mode}" aria-pressed="${pressed}">${e(t(key))}</button>`;
-    const submit = loading ? "ssh.loading" : attach ? "ssh.attachBtn" : "ssh.connectBtn";
+        `<button type="button" data-pane-action="${mode}" aria-pressed="${pressed}" ${connecting ? "disabled" : ""}>${e(t(key))}</button>`;
+    const submit = loading
+        ? "ssh.loading"
+        : connecting
+          ? "ssh.connectingBtn"
+          : attach
+            ? "ssh.attachBtn"
+            : "ssh.connectBtn";
     return `
         <div class="ssh-placeholder" data-kind="totp">
             <div class="ssh-placeholder__top"><span class="key">SSH · v2</span><span>${e(nodeId)}</span></div>
@@ -163,13 +169,13 @@ export function authHtml(nodeId, { attach, hasSession, canResume, error, loading
             }
             <form data-totp-form novalidate>
                 <div class="ssh-totp-row">
-                    <input class="ssh-totp-input" data-totp-input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="16" spellcheck="false" placeholder="${e(t("ssh.totpPlaceholder"))}" aria-label="${e(t("ssh.totpAria"))}">
-                    <button type="submit" class="ssh-primary-btn" ${loading || loadFailed ? "disabled" : ""}>${e(t(submit))}</button>
+                    <input class="ssh-totp-input" data-totp-input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="16" spellcheck="false" placeholder="${e(t("ssh.totpPlaceholder"))}" aria-label="${e(t("ssh.totpAria"))}" ${connecting ? "disabled" : ""}>
+                    <button type="submit" class="ssh-primary-btn" ${loading || loadFailed || connecting ? "disabled" : ""}>${e(t(submit))}</button>
                 </div>
             </form>
             ${error ? `<div class="ssh-placeholder__error" role="alert">${e(errorText(error))}</div>` : ""}
             ${loadFailed ? `<div class="ssh-placeholder__actions"><button type="button" class="ssh-dark-btn" data-pane-action="reload">${e(t("ssh.retryLoad"))}</button></div>` : ""}
-            ${canResume ? `<div class="ssh-placeholder__actions"><button type="button" class="ssh-dark-btn" data-pane-action="retry">${e(t("ssh.tokenRetry"))}</button></div>` : ""}
+            ${canResume ? `<div class="ssh-placeholder__actions"><button type="button" class="ssh-dark-btn" data-pane-action="retry" ${connecting ? "disabled" : ""}>${e(t("ssh.tokenRetry"))}</button></div>` : ""}
             <p class="ssh-placeholder__note">${e(t("ssh.totpNote"))}</p>
         </div>`;
 }

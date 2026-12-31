@@ -298,6 +298,7 @@ export default {
     "ssh.totpAria": "节点动态验证码 TOTP",
     "ssh.attachBtn": "接管",
     "ssh.connectBtn": "连接",
+    "ssh.connectingBtn": "连接中…",
     "ssh.loading": "加载中…",
     "ssh.retryLoad": "终端组件加载失败，点击重试",
     "ssh.totpNote": "节点 TOTP 与网站登录密码相互独立，提交后即从输入框清除；已成功使用的验证码不能再次使用。",

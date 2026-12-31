@@ -422,6 +422,11 @@
   color: var(--ssh-ink);
 }
 
+.ssh-seg button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .ssh-totp-row {
   display: flex;
   gap: 8px;
@@ -452,6 +457,11 @@
 .ssh-totp-input::placeholder {
   color: #6d675b;
   letter-spacing: 0.2em;
+}
+
+.ssh-totp-input:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .ssh-primary-btn {

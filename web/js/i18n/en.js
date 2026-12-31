@@ -298,6 +298,7 @@ export default {
     "ssh.totpAria": "Node one-time code (TOTP)",
     "ssh.attachBtn": "Take over",
     "ssh.connectBtn": "Connect",
+    "ssh.connectingBtn": "Connecting…",
     "ssh.loading": "Loading…",
     "ssh.retryLoad": "Terminal failed to load — retry",
     "ssh.totpNote": "The node TOTP is separate from your site password, is cleared on submit, and cannot be reused once accepted.",
