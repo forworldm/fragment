@@ -12,6 +12,7 @@
 
 import { initAuthIndicator } from "./auth/indicator.js";
 import { createAuthSession } from "./auth/session.js";
+import { renderDetailPanels } from "./components/detail.js";
 import { renderBanner, renderPage, renderSummary } from "./components/page.js";
 import { SITE_NAME } from "./config.js";
 import { createHistoryPanel } from "./history/panel.js";
@@ -36,6 +37,7 @@ function start() {
     const history = createHistoryPanel(document.querySelector("#history"), selectedServer);
 
     component("#container", () => renderPage(nodes, ui, selectedServer()));
+    component("#detail-panels", () => renderDetailPanels(selectedServer(), nodes.updated, ui.probesExpanded));
     component("#summary", () => renderSummary(nodes, ui));
     component("#banner", () => renderBanner(nodes, ui));
 

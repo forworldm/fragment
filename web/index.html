@@ -73,8 +73,10 @@
 
     <section id="container" aria-live="off"></section>
 
-    <!-- WebSSH 多标签终端区：独立于 Reef #container，仅在节点详情页由 ssh 模块控制显示 -->
+    <!-- WebSSH 独立挂载在详情头部和指标网格之间，避免 Reef 更新终端内容。 -->
     <section id="ssh-workspace" hidden></section>
+
+    <div id="detail-panels"></div>
 
     <section id="history" class="history" hidden>
       <div class="history__bar">

@@ -63,10 +63,11 @@ test("协议、连接、会话、策略、工作区与认证核心不含 DOM 访
     }
 });
 
-test("SSH 面板挂载在 Reef #container 之外，列表卡片没有入口", () => {
+test("SSH 面板独立挂载在详情头部与指标网格之间，列表卡片没有入口", () => {
     const html = fs.readFileSync(path.join(root, "..", "index.html"), "utf8");
     const end = html.indexOf("</section>", html.indexOf('<section id="container"'));
-    assert.ok(html.indexOf('id="ssh-workspace"') > end);
+    const ssh = html.indexOf('id="ssh-workspace"');
+    assert.ok(end < ssh && ssh < html.indexOf('id="detail-panels"'));
     assert.ok(!source("components/card.js").includes("data-ssh-open"));
     assert.ok(source("components/detail.js").includes("data-ssh-open"));
 });

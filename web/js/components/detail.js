@@ -43,10 +43,10 @@ const panel = (title, body, extra = "") => /*html*/ `
     </section>`;
 
 // ---------- 头部 ----------
-function renderHero(s, now, updated) {
+export function renderHero(s, updated) {
     const { online, stack } = onlineState(s);
     const host = s.host?.platform;
-    const uptime = uptimeMs(s, now);
+    const uptime = uptimeMs(s, updated);
     const chips = [
         chip(locationOf(s)),
         chip(host?.os),
@@ -266,22 +266,20 @@ function renderProbes(s, now, expanded) {
 }
 
 /**
- * @param {object} s
+ * @param {object|undefined} s 当前详情页对应的节点
  * @param {number} updated  快照更新时间
  * @param {boolean} probesExpanded
  * @param {number} [wallNow]  真实当前时间，用于推算“下次付款 / 重置”
  */
-export function renderDetail(s, updated, probesExpanded, wallNow = Date.now()) {
+export function renderDetailPanels(s, updated, probesExpanded, wallNow = Date.now()) {
+    if (!s) return "";
     const now = referenceNow(s, updated);
     return /*html*/ `
-    <div class="detail">
-        ${renderHero(s, now, updated)}
-        <div class="detail__grid">
-            ${renderResources(s)}
-            ${renderTraffic(s)}
-            ${renderProbes(s, now, probesExpanded)}
-            ${renderConnections(s)}
-            ${renderInfo(s, wallNow)}
-        </div>
+    <div class="detail__grid">
+        ${renderResources(s)}
+        ${renderTraffic(s)}
+        ${renderProbes(s, now, probesExpanded)}
+        ${renderConnections(s)}
+        ${renderInfo(s, wallNow)}
     </div>`;
 }

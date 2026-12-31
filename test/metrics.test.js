@@ -4,7 +4,8 @@ import { cycleUsage, nextCycleTime } from "../web/js/domain/traffic.js";
 import { probeStats } from "../web/js/domain/probes.js";
 import { onlineState } from "../web/js/domain/node.js";
 import { renderCard } from "../web/js/components/card.js";
-import { renderDetail } from "../web/js/components/detail.js";
+import { renderDetailPanels } from "../web/js/components/detail.js";
+import { renderPage } from "../web/js/components/page.js";
 
 function usage(mode, monthly, total = { rx: 120, tx: 80 }) {
     const network = {
@@ -61,6 +62,18 @@ test("任一协议可达即在线，零次与全丢包不产生虚假延迟", ()
     assert.equal(probeStats({ ping_count: 3, loss_count: 1, latency_sum_ms: 10 }).avg, 5);
 });
 
+test("详情头部与指标网格分别渲染，无选中节点时清空网格", () => {
+    const node = { id: "n1" };
+    const header = renderPage({ servers: [node], updated: 1 }, { id: node.id }, node);
+    assert.match(header, /class="hero"/);
+    assert.match(header, /data-ssh-open/);
+    assert.doesNotMatch(header, /detail__grid/);
+    const panels = renderDetailPanels(node, 1, false);
+    assert.match(panels, /class="detail__grid"/);
+    assert.doesNotMatch(panels, /class="hero"/);
+    assert.equal(renderDetailPanels(undefined, 1, false), "");
+});
+
 test("卡片预览三行和中文负载提示，详情保留全部负载与目标", () => {
     const s = {
         id: "a/b+%2F",
@@ -82,7 +95,7 @@ test("卡片预览三行和中文负载提示，详情保留全部负载与目�
     assert.equal(card.match(/probe__pip/g).length, 3);
     assert.match(card, /探测目标[\s\S]*延迟[\s\S]*丢包/);
     assert.doesNotMatch(card, /test &amp; 100/);
-    const detail = renderDetail(s, 0, true);
+    const detail = renderDetailPanels(s, 0, true);
     assert.equal(detail.match(/meter__segment/g).length, 4);
     assert.match(detail, /被抢占 0.0%/);
     assert.match(detail, /负载 30分钟/);

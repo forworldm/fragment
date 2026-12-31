@@ -5,7 +5,7 @@ import zh from "../web/js/i18n/zh.js";
 import { getLang, onLangChange, setLang, t, tOr } from "../web/js/i18n/index.js";
 import { formatAgo, formatSpan, formatUptime, formatWindow } from "../web/js/utils/format.js";
 import { renderCard } from "../web/js/components/card.js";
-import { renderDetail } from "../web/js/components/detail.js";
+import { renderDetailPanels } from "../web/js/components/detail.js";
 import { renderBanner, renderPage, renderSummary } from "../web/js/components/page.js";
 
 afterEach(() => setLang("zh", { persist: false }));
@@ -73,7 +73,7 @@ test("英文界面下卡片、详情、汇总都不残留中文", () => {
     const ui = { id: "", query: "", filter: "all", transport: "live", probesExpanded: false };
     const html = [
         renderCard(node, 1),
-        renderDetail(node, 1, false, 1),
+        renderDetailPanels(node, 1, false, 1),
         renderPage(nodes, ui),
         renderPage(nodes, { ...ui, id: "n1" }, node),
         renderPage({ servers: [], updated: 0 }, ui),

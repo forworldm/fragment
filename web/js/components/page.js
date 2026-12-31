@@ -5,7 +5,7 @@ import { filterServers, summarize } from "../domain/overview.js";
 import { t } from "../i18n/index.js";
 import { formatRate } from "../utils/format.js";
 import { renderCard } from "./card.js";
-import { renderDetail } from "./detail.js";
+import { renderHero } from "./detail.js";
 
 const skeletonCard = (i) => /*html*/ `
     <div class="card card--skeleton" style="--i:${i}" aria-hidden="true">
@@ -26,7 +26,7 @@ const empty = (title, hint = "") => /*html*/ `
 /**
  * #container 的模板函数。
  * @param {{servers:object[]|null, updated:number}} nodes
- * @param {{id:string, query:string, filter:string, probesExpanded:boolean}} ui
+ * @param {{id:string, query:string, filter:string}} ui
  * @param {object|undefined} selected  当前详情页对应的节点
  */
 export function renderPage(nodes, ui, selected) {
@@ -38,7 +38,7 @@ export function renderPage(nodes, ui, selected) {
 
     if (ui.id) {
         if (!selected) return empty(t("page.missing.title"), t("page.missing.hint"));
-        return renderDetail(selected, nodes.updated, ui.probesExpanded);
+        return renderHero(selected, nodes.updated);
     }
 
     if (!nodes.servers.length) return empty(t("page.empty.title"), t("page.empty.hint"));
