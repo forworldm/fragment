@@ -140,3 +140,48 @@ test('after a new sign-in, an exhausted recovery resumes despite the rolling lim
   h.last().open()
   assert.equal(h.openOf().resume_token, 'b'.repeat(64))
 })
+
+test('expired website identity pauses automatic retries and resumes with the existing token and cursor', async t => {
+  const h = harness()
+  t.after(() => h.session.dispose())
+  await h.connect()
+  h.last().receive(text('keep-me'))
+  h.last().drop()
+  h.session.pause()
+  assert.deepEqual(
+    [h.session.snapshot().phase, h.session.snapshot().error, h.session.snapshot().canResume],
+    ['disconnected', 'login_required', true],
+  )
+  assert.equal(h.clock.pending(), 0, 'pausing cancels retry and connection timers')
+  h.clock.advance(120_000)
+  h.session.wake()
+  await tick()
+  assert.equal(h.sockets.length, 1, 'online events do not restart paused recovery')
+  assert.equal(h.last().frames(3).length, 0, 'pausing does not terminate the remote session')
+  h.session.resume()
+  await tick()
+  assert.equal(h.sockets.length, 2)
+  h.last().open()
+  assert.deepEqual(
+    [h.openOf().mode, h.openOf().resume_token, h.openOf().output_offset, h.openOf().totp],
+    ['attach', 'b'.repeat(64), 7, undefined],
+  )
+  h.last().receive(encodeFrame(4, readyBody({ reattached: true, offset: 7n })))
+  assert.equal(h.session.snapshot().phase, 'ready')
+  assert.equal(h.terminal.output, 'keep-me')
+  assert.equal(h.terminal.views, 1, 're-authentication preserves the screen')
+})
+
+test('passive expiry cannot stop a live session or resume a manually disconnected one', async t => {
+  const h = harness()
+  t.after(() => h.session.dispose())
+  await h.connect()
+  h.session.pause()
+  assert.equal(h.session.snapshot().phase, 'ready')
+  h.session.disconnect()
+  h.session.pause()
+  h.session.resume()
+  await tick()
+  assert.deepEqual([h.session.snapshot().phase, h.session.snapshot().error], ['disconnected', ''])
+  assert.equal(h.sockets.length, 1)
+})

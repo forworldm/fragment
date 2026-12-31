@@ -158,12 +158,12 @@ export default {
       name: 'auth-independent-of-ssh',
       severity: 'error',
       from: { path: '^src/(controllers/auth|stores/auth|services/auth|config/auth|types/auth|presentation/auth|components/layout/AuthMenu)' },
-      to: { path: '^src/(controllers/ssh|stores/ssh|services/ssh|domain/ssh|config/ssh|types/ssh|presentation/ssh|components/ssh)' },
+      to: { path: '^src/(controllers/ssh|stores/ssh|services/ssh|domain/ssh|config/ssh|types/ssh|presentation/ssh|components/ssh|views/SshDock)' },
     },
     {
       name: 'ssh-independent-of-auth',
       severity: 'error',
-      from: { path: '^src/(controllers/ssh|stores/ssh|services/ssh|domain/ssh|config/ssh|types/ssh|presentation/ssh|components/ssh)' },
+      from: { path: '^src/(controllers/ssh|stores/ssh|services/ssh|domain/ssh|config/ssh|types/ssh|presentation/ssh|components/ssh|views/SshDock)' },
       to: { path: '^src/(controllers/auth|stores/auth|services/auth|config/auth|types/auth|presentation/auth|components/layout/AuthMenu)' },
     },
     {

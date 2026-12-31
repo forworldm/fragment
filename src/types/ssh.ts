@@ -44,18 +44,26 @@ export interface SessionSnapshot {
   attempt: number
 }
 
-/** What a session needs from a terminal emulator. `E` is the host element type. */
-export interface TerminalPort<E = unknown> {
-  readonly element: E
+/** Only the terminal capabilities required by a session (no view or lifecycle access). */
+export interface TerminalPort {
   readonly isReady: boolean
-  load(): Promise<void>
   write(bytes: Uint8Array, consumed: () => void): void
   flush(signal?: AbortSignal): Promise<boolean>
   replaceView(): void
-  fit(): TerminalSize | null
   size(): TerminalSize
   setInputEnabled(enabled: boolean): void
+}
+
+/** The mountable surface exposed to presentation components. */
+export interface TerminalSurface<E = unknown> {
+  readonly element: E
   focus(): void
+}
+
+/** Full adapter owned by the workspace; never passed to presentation components. */
+export interface TerminalAdapter<E = unknown> extends TerminalPort, TerminalSurface<E> {
+  load(): Promise<void>
+  fit(): TerminalSize | null
   setTheme?(theme: Readonly<Record<string, string>>): void
   dispose(): void
 }

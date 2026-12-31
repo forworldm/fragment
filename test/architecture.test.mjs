@@ -149,7 +149,7 @@ test('Architecture: strict module dependency graph, zero cycles, and pure-layer 
         const target = resolveInternal(rel, spec)
         if (!target) continue
         const auth = /^(controllers\/auth|stores\/auth|services\/auth|config\/auth|types\/auth|presentation\/auth|components\/layout\/AuthMenu)/
-        const ssh = /^(controllers\/ssh|stores\/ssh|services\/ssh|domain\/ssh|config\/ssh|types\/ssh|presentation\/ssh|components\/ssh)/
+        const ssh = /^(controllers\/ssh|stores\/ssh|services\/ssh|domain\/ssh|config\/ssh|types\/ssh|presentation\/ssh|components\/ssh|views\/SshDock)/
         if ((auth.test(rel) && ssh.test(target)) || (ssh.test(rel) && auth.test(target))) {
           violations.push('Auth/SSH coordination belongs in app/session.ts: ' + rel + ' -> ' + target)
         }

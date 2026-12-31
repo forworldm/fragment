@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import PixelIcon from '@/components/pixel/PixelIcon.vue'
 import { hintTimeText, tabLabel } from '@/presentation/ssh'
-import type { SshAction, SshHint, SshTabView, TerminalPort } from '@/types/ssh'
+import type { SshAction, SshHint, SshTabView, TerminalSurface } from '@/types/ssh'
 import { formatDateTime } from '@/utils/datetime'
 import SshPane from './SshPane.vue'
 import SshTabs from './SshTabs.vue'
@@ -15,7 +15,7 @@ defineProps<{
   otherCount: number
   collapsed: boolean
   limitText: string
-  terminalOf: (id: string) => TerminalPort<HTMLElement> | null
+  terminalOf: (id: string) => TerminalSurface<HTMLElement> | null
 }>()
 const emit = defineEmits<{ action: [action: SshAction] }>()
 </script>

@@ -22,6 +22,7 @@ export const SSH_ERRORS: Record<string, string> = {
   drain_stalled: '终端输出处理停滞，可稍后重试。',
   terminate_not_sent: '结束请求未发送（连接已失效）。',
   signed_out: '网站已退出登录，连接已关闭。',
+  login_required: '网站会话已过期，自动重连已暂停；请从顶栏重新登录后自动恢复。',
 }
 
 export const sshErrorText = (code: string): string => (code ? SSH_ERRORS[code] ?? SSH_ERRORS.unknown! : '')

@@ -94,3 +94,19 @@ test('unavailable storage falls back to memory', () => {
   store.remove('1'.repeat(32))
   assert.equal(store.list().length, 0)
 })
+
+test('presentation receives only a terminal surface; closing a tab removes it', t => {
+  const h = harness()
+  t.after(() => h.workspace.dispose())
+  const id = h.workspace.open('n1')!
+  let focused = 0
+  h.terminals[0]!.focus = () => { focused++ }
+  const surface = h.workspace.surface(id)!
+  assert.deepEqual(Object.keys(surface).sort(), ['element', 'focus'])
+  assert.equal(surface.element, h.terminals[0]!.element)
+  surface.focus()
+  assert.equal(focused, 1)
+  assert.equal('terminal' in h.workspace, false, 'the full adapter stays private')
+  h.workspace.close(id)
+  assert.equal(h.workspace.surface(id), null)
+})

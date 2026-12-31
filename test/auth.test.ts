@@ -25,7 +25,7 @@ test('credentials are sent verbatim with same-origin cookies', async () => {
   assert.deepEqual([seen!.body, seen!.credentials], ['{"username":" a ","password":" p "}', 'same-origin'])
 })
 
-test('events fire only for confirmed actions; 503 logout keeps the session', async () => {
+test('503 logout keeps the session; logoutAll 401 emits local sign-out without claiming global revocation', async () => {
   const events: string[] = []
   let logoutFails = true
   const api: AuthApi = {
@@ -46,10 +46,29 @@ test('events fire only for confirmed actions; 503 logout keeps the session', asy
   assert.equal(await auth.login('admin', 'ok'), true)
   await auth.logout()
   assert.equal(auth.state.kind, 'authenticated')
+  assert.deepEqual(events, ['login'])
   logoutFails = false
   await auth.logout()
   assert.deepEqual(events, ['login', 'logout'])
   await auth.login('admin', 'ok')
   await auth.logoutAll()
   assert.deepEqual([auth.state.kind, auth.state.notice], ['anonymous', 'logout_all_unconfirmed'])
+  assert.deepEqual(events, ['login', 'logout', 'login', 'logout'])
+})
+
+test('logoutAll 503 keeps identity and does not request local cleanup', async () => {
+  const events: string[] = []
+  const auth = createAuthSession({
+    api: {
+      login: async username => ({ username }),
+      fetchMe: async () => ({ username: 'admin', idleExpiresMs: 1, expiresMs: null }),
+      logout: async () => {},
+      logoutAll: async () => { throw new AuthError('auth_storage_unavailable', 503) },
+    },
+    onEvent: event => events.push(event),
+  })
+  await auth.login('admin', 'ok')
+  await auth.logoutAll()
+  assert.deepEqual([auth.state.kind, auth.state.error?.code], ['authenticated', 'auth_storage_unavailable'])
+  assert.deepEqual(events, ['login'])
 })

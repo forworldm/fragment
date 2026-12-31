@@ -77,6 +77,7 @@ export function createAuthSession({ api, now = () => Date.now(), onChange = () =
     }
     else if (everywhere && state.error?.code === 'unauthorized') {
       signedOut('logout_all_unconfirmed') // cannot claim other sessions were revoked
+      onEvent('logout') // the current session is gone, so local credentials and data must be cleared
     }
   }
 

@@ -3,7 +3,7 @@ import type { FitAddon } from '@xterm/addon-fit'
 import type { Terminal } from '@xterm/xterm'
 import { SSH_DEFAULT_SIZE, SSH_FLUSH_STALL_MS, SSH_SCROLLBACK } from '../config/ssh.ts'
 import { SSH_TERMINAL_THEME_LIGHT } from '../config/terminalTheme.ts'
-import type { TerminalEvents, TerminalPort, TerminalSize } from '../types/ssh.ts'
+import type { TerminalAdapter, TerminalEvents, TerminalSize } from '../types/ssh.ts'
 
 export type XtermInstance = Pick<Terminal, 'cols' | 'rows' | 'options' | 'loadAddon' | 'onTitleChange' | 'onData' | 'onBinary' | 'write' | 'open' | 'focus' | 'dispose'>
 export interface XtermLibrary {
@@ -29,7 +29,7 @@ export function loadXterm(): Promise<Library> {
 
 interface Waiter { arm(): void, done(ok: boolean): void }
 
-export function createXtermTerminal({ onInput, onTitle }: TerminalEvents, { load = loadXterm, theme = SSH_TERMINAL_THEME_LIGHT }: { load?: () => Promise<XtermLibrary>, theme?: Readonly<Record<string, string>> } = {}): TerminalPort<HTMLElement> {
+export function createXtermTerminal({ onInput, onTitle }: TerminalEvents, { load = loadXterm, theme = SSH_TERMINAL_THEME_LIGHT }: { load?: () => Promise<XtermLibrary>, theme?: Readonly<Record<string, string>> } = {}): TerminalAdapter<HTMLElement> {
   const element = document.createElement('div')
   element.className = 'ssh-xterm-host'
   const encoder = new TextEncoder()

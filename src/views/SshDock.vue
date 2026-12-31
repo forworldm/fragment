@@ -62,7 +62,7 @@ defineExpose({ openTerminal })
       :other-count="view.others.length"
       :collapsed="view.collapsed"
       :limit-text="limitText"
-      :terminal-of="workspace.terminal"
+      :terminal-of="workspace.surface"
       @action="onAction"
     />
   </div>

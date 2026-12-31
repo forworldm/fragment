@@ -129,7 +129,7 @@ test('invalid token asks for TOTP; terminate, exit, tab limit and sign-out', asy
   await expect(pane(page).getByRole('button', { name: 'TOTP 接管' })).toBeVisible()
 })
 
-test('expired website session: recovery continues after signing in again', async ({ page, mock }) => {
+test('expired website session pauses recovery until sign-in and keeps the screen', async ({ page, mock }) => {
   await page.clock.install()
   await page.goto(`${mock.url}/#/node/node-01`)
   await login(page)
@@ -137,16 +137,23 @@ test('expired website session: recovery continues after signing in again', async
   await page.getByRole('button', { name: 'SSH 终端' }).click()
   await connect(page, mock.issueCode())
   await run(page, 'echo survives-expiry')
+  await expect(screen(page)).toContainText('survives-expiry')
+  const opens = mock.opens.length
   await page.context().clearCookies()
   mock.drop()
-  await expect.poll(async () => {
-    await page.clock.runFor(8_000)
-    return pane(page).getAttribute('data-phase')
-  }, { timeout: 30_000 }).toBe('disconnected')
+  // Keep the retry timer frozen: identity checking must pause recovery before budget exhaustion.
+  await expect(pane(page)).toHaveAttribute('data-phase', 'disconnected')
+  await expect(pane(page).getByRole('status')).toContainText('自动重连已暂停')
+  await page.clock.fastForward(120_000)
+  await expect(pane(page)).toHaveAttribute('data-phase', 'disconnected')
+  expect(mock.opens.length).toBe(opens)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await login(page)
   await expect(pane(page)).toHaveAttribute('data-phase', 'ready')
   await expect(screen(page)).toContainText('survives-expiry')
+  expect(mock.opens.length).toBe(opens + 1)
+  expect(mock.opens.at(-1)).toMatchObject({ mode: 'attach', resume_token: expect.any(String) })
+  expect(mock.opens.at(-1)).not.toHaveProperty('totp')
 })
 
 test.describe('read API requires login', () => {
@@ -162,6 +169,28 @@ test.describe('read API requires login', () => {
     await page.getByRole('button', { name: '确认退出全部会话？' }).click()
     await expect(page.getByText('Edge 01')).toHaveCount(0)
     await expect(page.getByText('未授权（401）').first()).toBeVisible()
+  })
+
+  test('logoutAll 401 clears protected data and tokens while preserving remote sessions', async ({ page, mock }) => {
+    await page.goto(`${mock.url}/#/node/node-01`)
+    await login(page)
+    await expect(page.getByRole('button', { name: '网站登录状态：admin' })).toBeVisible()
+    await page.getByRole('button', { name: 'SSH 终端' }).click()
+    await connect(page, mock.issueCode())
+    await page.getByRole('button', { name: '网站登录状态：admin' }).click()
+    // Expire server-side after opening the menu, so the explicit logoutAll receives the 401.
+    await page.request.post(`${mock.url}/__test/expire`)
+    await page.getByRole('button', { name: '退出全部会话' }).click()
+    await page.getByRole('button', { name: '确认退出全部会话？' }).click()
+    await expect(page.getByRole('button', { name: '网站登录状态：未登录' })).toBeVisible()
+    await expect(page.getByText('当前会话已失效，未能确认撤销全部会话。')).toBeVisible()
+    await expect(page.getByText('Edge 01')).toHaveCount(0)
+    await expect(page.getByText('未授权（401）').first()).toBeVisible()
+    await expect(pane(page).getByRole('status')).toContainText('网站已退出登录')
+    await expect(pane(page).getByRole('button', { name: '重连', exact: true })).toHaveCount(0)
+    await expect(pane(page).getByRole('button', { name: 'TOTP 接管' })).toBeVisible()
+    expect(mock.counters.terminates).toBe(0)
+    expect([...mock.sessions.values()].every(session => !session.ended)).toBe(true)
   })
 })
 

@@ -5,10 +5,10 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue'
 import { RETRY_LIMITS, SSH_CONFIRM_MS } from '@/config/ssh'
 import { observeResize } from '@/platform/observers'
 import { END_TEXT, sshStatusText, sshTone } from '@/presentation/ssh'
-import type { SshAction, SshTabView, TerminalPort } from '@/types/ssh'
+import type { SshAction, SshTabView, TerminalSurface } from '@/types/ssh'
 import SshAuthForm from './SshAuthForm.vue'
 
-const props = defineProps<{ tab: SshTabView, terminal: TerminalPort<HTMLElement>, active: boolean }>()
+const props = defineProps<{ tab: SshTabView, terminal: TerminalSurface<HTMLElement>, active: boolean }>()
 const emit = defineEmits<{ action: [action: SshAction] }>()
 
 const root = useTemplateRef<HTMLElement>('root')

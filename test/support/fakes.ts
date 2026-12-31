@@ -1,5 +1,5 @@
 import type { Timers, SocketLike } from '../../src/services/ssh/connection.ts'
-import type { TerminalEvents, TerminalPort } from '../../src/types/ssh.ts'
+import type { TerminalAdapter, TerminalEvents } from '../../src/types/ssh.ts'
 
 export function fakeClock() {
   let now = 1_000_000
@@ -85,7 +85,7 @@ export function fakeTerminal(events?: TerminalEvents) {
     focus() {},
     dispose() {},
   }
-  return term satisfies TerminalPort<null>
+  return term satisfies TerminalAdapter<null>
 }
 
 export function memoryStorage() {

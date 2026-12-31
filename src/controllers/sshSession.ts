@@ -24,6 +24,8 @@ export interface SshSession {
   attachWithTotp(totp: string): Promise<void>
   retry(): Promise<void>
   wake(): void
+  /** Pause automatic recovery for an expired website session, retaining its token. */
+  pause(): void
   /** Continue a stalled recovery after the website session was renewed. */
   resume(): void
   disconnect(options?: { clearToken?: boolean, reason?: string }): void
@@ -239,9 +241,14 @@ export function createSshSession({
     wake() {
       if (!disposed && phase === 'retry_wait') void attempt('token')
     },
+    pause() {
+      if (disposed || phase !== 'retry_wait' || !sessionId || !resumeToken) return
+      release()
+      set('disconnected', 'login_required')
+    },
     resume() {
       const stalled = phase === 'retry_wait'
-        || (phase === 'disconnected' && (error === 'retry_exhausted' || error === 'rate_limited'))
+        || (phase === 'disconnected' && (error === 'retry_exhausted' || error === 'rate_limited' || error === 'login_required'))
       if (disposed || !stalled || !sessionId || !resumeToken) return
       budget.clear()
       void attempt('token')

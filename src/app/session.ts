@@ -18,6 +18,7 @@ export function useSessionWiring(ready: Ref<boolean>) {
   const theme = useThemeStore()
   watch(() => theme.dark, dark => ssh.setTheme(dark ? SSH_TERMINAL_THEME_DARK : SSH_TERMINAL_THEME_LIGHT), { immediate: true })
   const dataEpoch = ref(0)
+  let sessionExpired = false
   let disposers: (() => void)[] = []
 
   function reload(clear: boolean): void {
@@ -26,7 +27,22 @@ export function useSessionWiring(ready: Ref<boolean>) {
     dataEpoch.value += 1
   }
 
-  // Node data never waits for, or prompts for, a login: these only react to explicit user actions.
+  // A passive expiry only pauses recovery; it does not clear data or end live terminals.
+  watch(() => auth.state.kind, (next, previous) => {
+    if (next === 'authenticated') sessionExpired = false
+    else if (previous === 'authenticated' && next === 'anonymous') sessionExpired = true
+  }, { flush: 'sync' })
+
+  // Failed upgrades hide their HTTP status. Check identity before spending the retry budget.
+  watch([() => auth.state.kind, () => ssh.retrying], async ([kind, retrying], _previous, onCleanup) => {
+    if (!retrying) return
+    let current = true
+    onCleanup(() => { current = false })
+    if (kind === 'authenticated') await auth.refresh()
+    if (current && sessionExpired) ssh.workspace().pauseRecovery()
+  })
+
+  // Only explicit sign-in / sign-out reloads node data.
   watch(() => auth.logins, () => {
     ssh.workspace().resumeAfterLogin()
     reload(false)

@@ -7,11 +7,11 @@ import { normalizeTabName, sanitizeTitle } from '../config/sshHints.ts'
 import { emptyPaneForm, syncPaneForm } from '../domain/ssh/paneForm.ts'
 import type { HintStore } from '../services/ssh/hintStore.ts'
 import { utf8Length } from '../services/ssh/protocol.ts'
-import type { PaneForm, SshHint, SshTabView, TerminalEvents, TerminalPort } from '../types/ssh.ts'
+import type { PaneForm, SshHint, SshTabView, TerminalAdapter, TerminalEvents, TerminalSurface } from '../types/ssh.ts'
 import type { SessionOptions, SshSession } from './sshSession.ts'
 
 export interface WorkspaceOptions<E> {
-  createTerminal: (events: TerminalEvents) => TerminalPort<E>
+  createTerminal: (events: TerminalEvents) => TerminalAdapter<E>
   createSession: (options: Omit<SessionOptions, 'url'> & { nodeId: string }) => SshSession
   hints: HintStore
   maxTabs?: number
@@ -24,7 +24,7 @@ interface Tab<E> {
   name: string
   title: string
   savedSessionId: string
-  terminal: TerminalPort<E>
+  terminal: TerminalAdapter<E>
   session: SshSession
   form: PaneForm
   loadFailed: boolean
@@ -147,7 +147,10 @@ export function createSshWorkspace<E>({ createTerminal, createSession, hints, ma
       }))
     },
     activeId: (nodeId: string) => activeTab(nodeId)?.id ?? null,
-    terminal: (id: string) => tabs.get(id)?.terminal ?? null,
+    surface: (id: string): TerminalSurface<E> | null => {
+      const terminal = tabs.get(id)?.terminal
+      return terminal ? { element: terminal.element, focus: () => terminal.focus() } : null
+    },
     hints: unboundHints,
     /** Focus the node's existing tab, or create one awaiting verification (no connection yet). */
     open(nodeId: string, { newTab = false } = {}): string | null {
@@ -229,8 +232,11 @@ export function createSshWorkspace<E>({ createTerminal, createSession, hints, ma
     },
     saveClosedHints() { tabs.forEach(tab => saveHint(tab, true)) },
     wake() { tabs.forEach(tab => tab.session.wake()) },
+    /** Keep tokens and screens while website authentication is renewed. */
+    pauseRecovery() { tabs.forEach(tab => tab.session.pause()) },
     /** After a sign-in, continue attaching sessions whose recovery stalled (e.g. expired cookie). */
     resumeAfterLogin() { tabs.forEach(tab => tab.session.resume()) },
+    setTheme(theme: Readonly<Record<string, string>>) { tabs.forEach(tab => tab.terminal.setTheme?.(theme)) },
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
