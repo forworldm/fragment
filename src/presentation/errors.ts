@@ -10,6 +10,7 @@ const PROBLEM_MESSAGES: Record<string, (p?: string) => string> = {
   unknown_parameter: p => `包含不支持的查询参数${p ? `（${p}）` : ''}`,
   range_too_large: () => '请求的时间跨度超过接口上限',
   not_found: () => '节点不存在或该探测目标尚未写入历史库',
+  unauthorized: () => '未授权（401）',
   internal_error: () => '服务端内部错误（HTTP 500）',
   storage_unavailable: () => '历史存储未启用、暂不可用或读取超时（HTTP 503）',
   network_error: () => '网络连接失败',

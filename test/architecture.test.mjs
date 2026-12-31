@@ -13,11 +13,12 @@ const ALLOWED = {
   config: ['types'],
   utils: ['config'],
   domain: ['types', 'config'],
-  platform: [],
+  platform: ['types', 'config'],
+  controllers: ['types', 'config', 'utils', 'domain', 'services'],
   services: ['types', 'config'],
   chart: ['config', 'utils'],
   presentation: ['types', 'config', 'utils', 'domain', 'chart'],
-  stores: ['types', 'config', 'domain', 'platform', 'services', 'presentation'],
+  stores: ['types', 'config', 'domain', 'platform', 'services', 'presentation', 'controllers'],
   composables: ['types', 'config', 'utils', 'domain', 'platform', 'services', 'presentation', 'stores'],
   'components/pixel': ['config', 'utils', 'platform', 'chart'],
   'components/world': [],
@@ -27,12 +28,13 @@ const ALLOWED = {
   'components/detail': ['types', 'config', 'utils', 'domain', 'chart', 'presentation', 'components/pixel', 'components/common'],
   'components/history': ['types', 'config', 'utils', 'domain', 'chart', 'presentation', 'components/chart'],
   'components/layout': ['types', 'config', 'utils', 'platform', 'presentation', 'components/pixel'],
-  views: ['types', 'config', 'utils', 'domain', 'presentation', 'stores', 'composables', 'components/pixel', 'components/chart', 'components/common', 'components/home', 'components/detail', 'components/history'],
+  'components/ssh': ['types', 'config', 'utils', 'platform', 'presentation', 'components/pixel'],
+  views: ['types', 'config', 'utils', 'domain', 'presentation', 'stores', 'composables', 'components/pixel', 'components/chart', 'components/common', 'components/home', 'components/detail', 'components/history', 'components/ssh'],
   app: ['types', 'config', 'domain', 'platform', 'presentation', 'stores', 'components/world', 'components/layout', 'views'],
   'main.ts': ['app'],
 }
 
-const PURE_NO_FRAMEWORK = new Set(['types', 'config', 'utils', 'domain', 'platform', 'services', 'chart', 'presentation'])
+const PURE_NO_FRAMEWORK = new Set(['types', 'config', 'utils', 'domain', 'platform', 'services', 'chart', 'presentation', 'controllers'])
 const FRAMEWORK_PKGS = new Set(['vue', 'pinia', 'vue-router'])
 
 function walk(dir) {

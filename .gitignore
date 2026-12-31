@@ -6,3 +6,6 @@ output/previews/
 .DS_Store
 .claude/launch.json
 .env
+e2e-shots/
+test-results/
+playwright-report/
