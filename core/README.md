@@ -1,5 +1,7 @@
 # TOTP 核心模块
 
+账户、分组、标签及搜索模型见 [accounts/README.md](accounts/README.md)。
+
 提供 RFC 4226 HOTP、RFC 6238 TOTP 和 Base32 密钥解码，支持 SHA-1、SHA-256、
 SHA-512 及 6–8 位验证码。
 
