@@ -33,6 +33,7 @@ dependencies {
     coreLibraryDesugaring libs.desugar.jdk.libs
     implementation project(':core:totp-jca')
     implementation project(':core:accounts')
+    implementation project(':storage:android')
 
     implementation libs.appcompat
     implementation libs.material
