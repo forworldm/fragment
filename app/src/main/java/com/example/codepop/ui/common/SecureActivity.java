@@ -16,6 +16,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.example.codepop.CodePopApp;
+import com.example.codepop.application.lock.PinEntrySession;
+import com.example.codepop.ui.lock.AppLockActivity;
 
 /** Base activity that enforces FLAG_SECURE, system bar contrast, and safe-area helpers. */
 public abstract class SecureActivity extends AppCompatActivity {
@@ -31,6 +33,14 @@ public abstract class SecureActivity extends AppCompatActivity {
         super.onResume();
         applyWindowSecurity();
         applySystemBarAppearance();
+        if (requiresAppLock() && app().getAppLock().isLocked()) {
+            startActivity(AppLockActivity.createIntent(this, PinEntrySession.Mode.UNLOCK));
+            overridePendingTransition(0, 0);
+        }
+    }
+
+    protected boolean requiresAppLock() {
+        return true;
     }
 
     protected void applyWindowSecurity() {

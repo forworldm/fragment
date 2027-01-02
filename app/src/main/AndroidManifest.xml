@@ -65,6 +65,12 @@
         <activity
             android:name=".ui.qr.QrExportActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".ui.lock.AppLockActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait" />
     </application>
 
 </manifest>

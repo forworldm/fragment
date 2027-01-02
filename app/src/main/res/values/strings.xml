@@ -369,4 +369,32 @@
     <string name="qr_scan_limit">本次扫描内容已达上限，请先完成导入</string>
     <string name="qr_manage_scanned">管理已扫描内容</string>
     <string name="qr_remove_scanned_item">移除第 %1$d 张二维码</string>
+
+    <!-- App lock -->
+    <string name="settings_app_lock_title">启动与后台验证</string>
+    <string name="settings_app_lock_desc">启动或离开应用超过 30 秒后，需输入 6 位数字 PIN 解锁。</string>
+    <string name="settings_change_pin_title">修改 PIN</string>
+    <string name="settings_change_pin_desc">先验证当前 PIN，再设置新的 6 位数字 PIN。</string>
+    <string name="settings_pin_changed">PIN 已更新</string>
+    <string name="settings_biometric_title">指纹解锁</string>
+    <string name="settings_biometric_desc">解锁时优先唤起系统指纹验证，也可随时使用内置数字键盘输入 PIN。</string>
+    <string name="settings_biometric_unavailable">当前设备未录入或不支持指纹验证。</string>
+    <string name="lock_title_unlock">解锁 CodePop</string>
+    <string name="lock_subtitle_enter">输入 6 位数字 PIN 自动验证</string>
+    <string name="lock_title_setup">设置 6 位 PIN</string>
+    <string name="lock_title_change_new">设置新 PIN</string>
+    <string name="lock_subtitle_setup">输满 6 位自动进入确认</string>
+    <string name="lock_title_confirm">确认 6 位 PIN</string>
+    <string name="lock_subtitle_confirm">请再次输入相同的 6 位数字</string>
+    <string name="lock_title_verify">验证当前 PIN</string>
+    <string name="lock_subtitle_verify">请输入当前 6 位数字 PIN 以继续</string>
+    <string name="lock_error_wrong_pin">PIN 不正确，请重试</string>
+    <string name="lock_error_mismatch">两次输入的 PIN 不一致，请重新确认</string>
+    <string name="lock_error_storage">无法完成应用锁操作，请重试</string>
+    <string name="lock_error_unavailable">无法读取应用锁配置，请稍后重试</string>
+    <string name="lock_cooldown">错误次数过多，请 %1$d 秒后重试</string>
+    <string name="lock_backspace">退格</string>
+    <string name="lock_biometric_title">指纹解锁</string>
+    <string name="lock_biometric_subtitle">验证指纹以解锁 CodePop</string>
+    <string name="lock_biometric_use_pin">使用 PIN</string>
 </resources>

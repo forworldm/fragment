@@ -5,10 +5,14 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.example.codepop.application.account.AccountOperations;
+import com.example.codepop.application.lock.AppLockController;
 import com.example.codepop.application.otp.OtpCodeCache;
 import com.example.codepop.application.otp.OtpCodeLoader;
 import com.example.codepop.application.transfer.AccountExportOperations;
 import com.example.codepop.application.transfer.AccountImportOperations;
+import com.example.codepop.infrastructure.lock.AndroidLockClock;
+import com.example.codepop.infrastructure.lock.AppLockLifecycleCallbacks;
+import com.example.codepop.infrastructure.lock.SharedPrefsPinLockStore;
 import com.example.codepop.storage.SqliteAccountStore;
 import com.example.codepop.storage.android.AndroidAccountStorage;
 import com.example.codepop.totp.TotpGenerator;
@@ -54,6 +58,7 @@ public final class CodePopApp extends Application {
             executor, command -> mainHandler.post(command));
 
     private AppSettings settings;
+    private AppLockController appLock;
     private ClipboardHelper clipboardHelper;
     private AndroidAccountStorage storage;
 
@@ -61,11 +66,17 @@ public final class CodePopApp extends Application {
     public void onCreate() {
         super.onCreate();
         settings = new AppSettings(this);
+        appLock = new AppLockController(new SharedPrefsPinLockStore(this), new AndroidLockClock());
         clipboardHelper = new ClipboardHelper(this);
+        registerActivityLifecycleCallbacks(new AppLockLifecycleCallbacks(appLock));
     }
 
     public AppSettings getSettings() {
         return settings;
+    }
+
+    public AppLockController getAppLock() {
+        return appLock;
     }
 
     public ClipboardHelper getClipboardHelper() {
