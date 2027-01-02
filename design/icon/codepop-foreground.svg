@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>CodePop Adaptive Icon Foreground</title>
+  <defs>
+    <linearGradient id="cp-pop-fg" x1="73.4" y1="49.4" x2="82.6" y2="58.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD08E"/>
+      <stop offset="100%" stop-color="#F59B42"/>
+    </linearGradient>
+  </defs>
+
+  <!-- All shapes stay inside the 66x66 (r=33) Android adaptive icon safe zone -->
+  <circle cx="54" cy="54" r="24" fill="none" stroke="#95C5F0" stroke-opacity="0.24" stroke-width="7.6"/>
+
+  <path d="M 74.35 66.72 A 24 24 0 1 1 74.35 41.28"
+        fill="none" stroke="#FFFFFF" stroke-width="7.6" stroke-linecap="round"/>
+
+  <circle cx="78" cy="54" r="4.6" fill="url(#cp-pop-fg)"/>
+
+  <circle cx="44.5" cy="48.2" r="3.1" fill="#D4E6F8"/>
+  <circle cx="54"   cy="48.2" r="3.1" fill="#D4E6F8"/>
+  <circle cx="63.5" cy="48.2" r="3.1" fill="#D4E6F8"/>
+  <circle cx="44.5" cy="59.8" r="3.1" fill="#FFFFFF"/>
+  <circle cx="54"   cy="59.8" r="3.1" fill="#FFFFFF"/>
+  <circle cx="63.5" cy="59.8" r="3.1" fill="#FFFFFF"/>
+</svg>

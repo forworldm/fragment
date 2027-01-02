@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>CodePop Adaptive Icon Background</title>
+  <defs>
+    <linearGradient id="cp-bg-layer" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3572A5"/>
+      <stop offset="55%" stop-color="#26547C"/>
+      <stop offset="100%" stop-color="#132F49"/>
+    </linearGradient>
+    <radialGradient id="cp-glow-layer" cx="27" cy="20" r="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#95C5F0" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#95C5F0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="108" height="108" fill="url(#cp-bg-layer)"/>
+  <rect width="108" height="108" fill="url(#cp-glow-layer)"/>
+</svg>

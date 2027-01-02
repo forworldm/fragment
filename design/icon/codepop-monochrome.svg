@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>CodePop Monochrome Icon</title>
+
+  <!-- Pure single-color mark for Android 13+ themed icons, notifications, and watermarks -->
+  <path d="M 74.35 66.72 A 24 24 0 1 1 74.35 41.28"
+        fill="none" stroke="#000000" stroke-width="7.6" stroke-linecap="round"/>
+
+  <circle cx="78" cy="54" r="4.6" fill="#000000"/>
+
+  <circle cx="44.5" cy="48.2" r="3.1" fill="#000000"/>
+  <circle cx="54"   cy="48.2" r="3.1" fill="#000000"/>
+  <circle cx="63.5" cy="48.2" r="3.1" fill="#000000"/>
+  <circle cx="44.5" cy="59.8" r="3.1" fill="#000000"/>
+  <circle cx="54"   cy="59.8" r="3.1" fill="#000000"/>
+  <circle cx="63.5" cy="59.8" r="3.1" fill="#000000"/>
+</svg>

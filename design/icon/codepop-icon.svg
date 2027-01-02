@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+  <title>CodePop App Icon</title>
+  <defs>
+    <linearGradient id="cp-bg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3572A5"/>
+      <stop offset="55%" stop-color="#26547C"/>
+      <stop offset="100%" stop-color="#132F49"/>
+    </linearGradient>
+    <radialGradient id="cp-glow" cx="27" cy="20" r="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#95C5F0" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#95C5F0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cp-pop" x1="73.4" y1="49.4" x2="82.6" y2="58.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD08E"/>
+      <stop offset="100%" stop-color="#F59B42"/>
+    </linearGradient>
+    <filter id="cp-shadow" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#081A2A" flood-opacity="0.30"/>
+    </filter>
+  </defs>
+
+  <rect width="108" height="108" rx="24" fill="url(#cp-bg)"/>
+  <rect width="108" height="108" rx="24" fill="url(#cp-glow)"/>
+
+  <g filter="url(#cp-shadow)">
+    <!-- Subtle countdown ring track -->
+    <circle cx="54" cy="54" r="24" fill="none" stroke="#95C5F0" stroke-opacity="0.22" stroke-width="7.6"/>
+
+    <!-- Active timer arc forming the "C" for CodePop (32 deg to 328 deg clockwise) -->
+    <path d="M 74.35 66.72 A 24 24 0 1 1 74.35 41.28"
+          fill="none" stroke="#FFFFFF" stroke-width="7.6" stroke-linecap="round"/>
+
+    <!-- Pop accent dot centered in the ring opening -->
+    <circle cx="78" cy="54" r="4.6" fill="url(#cp-pop)"/>
+
+    <!-- 2x3 OTP code dots -->
+    <circle cx="44.5" cy="48.2" r="3.1" fill="#D4E6F8"/>
+    <circle cx="54"   cy="48.2" r="3.1" fill="#D4E6F8"/>
+    <circle cx="63.5" cy="48.2" r="3.1" fill="#D4E6F8"/>
+    <circle cx="44.5" cy="59.8" r="3.1" fill="#FFFFFF"/>
+    <circle cx="54"   cy="59.8" r="3.1" fill="#FFFFFF"/>
+    <circle cx="63.5" cy="59.8" r="3.1" fill="#FFFFFF"/>
+  </g>
+</svg>
