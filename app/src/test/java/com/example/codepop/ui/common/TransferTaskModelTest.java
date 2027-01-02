@@ -1,4 +1,4 @@
-package com.example.codepop.ui.transfer;
+package com.example.codepop.ui.common;
 
 import androidx.lifecycle.ViewModelStore;
 
@@ -9,6 +9,7 @@ import org.junit.Test;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.junit.Assert.*;
 
@@ -19,13 +20,13 @@ public class TransferTaskModelTest {
         Runner runner = new Runner();
         AtomicInteger oldScreen = new AtomicInteger();
         model.attach(oldScreen::incrementAndGet);
-        model.run(runner, store -> 42, () -> {}, result -> model.result = result);
+        model.run(runner, () -> 42, () -> {}, result -> model.result = result);
         model.detach();
         int updates = oldScreen.get();
         runner.complete();
         assertEquals(updates, oldScreen.get());
         assertEquals(42, model.result);
-        assertFalse(model.busy);
+        assertFalse(model.isBusy());
         AtomicInteger newScreen = new AtomicInteger();
         model.attach(newScreen::incrementAndGet);
         assertEquals(1, newScreen.get());
@@ -37,7 +38,7 @@ public class TransferTaskModelTest {
         Runner runner = new Runner();
         AtomicInteger disposed = new AtomicInteger();
         AtomicInteger accepted = new AtomicInteger();
-        model.run(runner, store -> (AutoCloseable) disposed::incrementAndGet,
+        model.run(runner, () -> (AutoCloseable) disposed::incrementAndGet,
                 () -> {}, result -> accepted.incrementAndGet());
         ViewModelStore owner = new ViewModelStore();
         owner.put("transfer", model);
@@ -55,11 +56,11 @@ public class TransferTaskModelTest {
         AtomicInteger disposed = new AtomicInteger();
         Runner runner = new Runner();
         runner.openFailure = new IllegalStateException("Store unavailable");
-        model.run(runner, store -> failTask(), disposed::incrementAndGet, result -> {});
+        model.run(runner, () -> failTask(), disposed::incrementAndGet, result -> {});
         runner.complete();
         assertEquals(1, disposed.get());
-        assertSame(runner.openFailure, model.error);
-        assertFalse(model.busy);
+        assertSame(runner.openFailure, model.takeError());
+        assertFalse(model.isBusy());
     }
 
     private static int failTask() {
@@ -81,14 +82,14 @@ public class TransferTaskModelTest {
         RuntimeException openFailure;
 
         @Override
-        public <T> void submit(CodePopApp.StorageTask<T> task, CodePopApp.Callback<T> callback) {
+        public <T> void submit(Supplier<T> task, CodePopApp.Callback<T> callback) {
             tasks.add(() -> {
                 if (openFailure != null) {
                     callback.onError(openFailure);
                     return;
                 }
                 try {
-                    callback.onSuccess(task.run(null));
+                    callback.onSuccess(task.get());
                 } catch (RuntimeException failure) {
                     callback.onError(failure);
                 }

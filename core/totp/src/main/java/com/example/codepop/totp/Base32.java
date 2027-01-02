@@ -2,9 +2,35 @@ package com.example.codepop.totp;
 
 import java.util.Objects;
 
-/** RFC 4648 secret decoding, accepting ASCII lowercase and omitted padding. */
+/** RFC 4648 secret encoding/decoding, accepting ASCII lowercase and omitted padding. */
 public final class Base32 {
+    private static final char[] ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".toCharArray();
+
     private Base32() {
+    }
+
+    /** Encodes raw bytes as uppercase RFC 4648 Base32 without padding. */
+    public static String encode(byte[] bytes) {
+        Objects.requireNonNull(bytes, "bytes");
+        long length = ((long) bytes.length * 8 + 4) / 5;
+        if (length > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Encoded secret is too large");
+        }
+        StringBuilder text = new StringBuilder((int) length);
+        int value = 0;
+        int bits = 0;
+        for (byte next : bytes) {
+            value = (value << 8) | (next & 255);
+            bits += 8;
+            while (bits >= 5) {
+                bits -= 5;
+                text.append(ALPHABET[(value >>> bits) & 31]);
+            }
+        }
+        if (bits > 0) {
+            text.append(ALPHABET[(value << (5 - bits)) & 31]);
+        }
+        return text.toString();
     }
 
     /** Rejects empty input, whitespace, invalid padding, and nonzero unused bits. */

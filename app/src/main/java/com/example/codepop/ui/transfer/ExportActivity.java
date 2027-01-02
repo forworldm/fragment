@@ -27,9 +27,12 @@ import com.example.codepop.databinding.DialogExportPasswordBinding;
 import com.example.codepop.databinding.ItemFilterChipBinding;
 import com.example.codepop.storage.StorageException;
 import com.example.codepop.transfer.TransferException;
+import com.example.codepop.ui.common.AccountDisplayNames;
 import com.example.codepop.ui.common.SecureActivity;
+import com.example.codepop.ui.common.TransferDocumentIo;
 import com.example.codepop.ui.common.UiErrorMessages;
 import com.example.codepop.ui.home.FilterSheetDialog;
+import com.example.codepop.ui.qr.QrExportActivity;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
@@ -70,12 +73,6 @@ public final class ExportActivity extends SecureActivity {
     private final ActivityResultLauncher<String> createBackupLauncher =
             registerForActivityResult(new ActivityResultContracts.CreateDocument("application/octet-stream"),
                     this::onBackupDestinationChosen);
-    private final ActivityResultLauncher<String> createJsonLauncher =
-            registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"),
-                    this::onTotpCliDestinationChosen);
-    private final ActivityResultLauncher<String> createGoogleTextLauncher =
-            registerForActivityResult(new ActivityResultContracts.CreateDocument("text/plain"),
-                    this::onGoogleTextDestinationChosen);
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -123,16 +120,13 @@ public final class ExportActivity extends SecureActivity {
         });
         binding.exportTotpCliButton.setOnClickListener(v -> {
             if (requireSelection()) {
-                showPlaintextRiskDialog(R.string.export_risk_totp_cli_message,
-                        () -> {
-                            setRequest(ExportRequest.Format.JSON, 0, null);
-                            createJsonLauncher.launch(defaultFileName("codepop-totp-cli", "json"));
-                        });
+                startActivity(QrExportActivity.createIntent(
+                        this, ExportRequest.Format.JSON, selectedIds, 0));
             }
         });
         binding.exportGoogleButton.setOnClickListener(v -> {
             if (requireSelection()) {
-                showPlaintextRiskDialog(R.string.export_risk_google_message, this::startGoogleExportFlow);
+                startGoogleExportFlow();
             }
         });
 
@@ -162,14 +156,13 @@ public final class ExportActivity extends SecureActivity {
     }
 
     private void renderTaskState() {
-        if (model.busy) {
+        if (model.isBusy()) {
             showProgress(model.busyMessageRes);
             return;
         }
         dismissProgress();
-        if (model.error != null) {
-            RuntimeException failure = model.error;
-            model.error = null;
+        RuntimeException failure = model.takeError();
+        if (failure != null) {
             showError(failure);
         }
         if (model.catalog != null && catalog != model.catalog) {
@@ -356,7 +349,7 @@ public final class ExportActivity extends SecureActivity {
     }
 
     private boolean requireSelection() {
-        if (model.busy || model.request != null) {
+        if (model.isBusy() || model.request != null) {
             return false;
         }
         if (selectedIds.isEmpty()) {
@@ -452,19 +445,6 @@ public final class ExportActivity extends SecureActivity {
         model.export(app(), uri);
     }
 
-    private void showPlaintextRiskDialog(int messageRes, Runnable onConfirm) {
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.export_risk_title)
-                .setMessage(messageRes)
-                .setNegativeButton(R.string.action_cancel, null)
-                .setPositiveButton(R.string.export_risk_confirm, (d, w) -> onConfirm.run())
-                .show();
-    }
-
-    private void onTotpCliDestinationChosen(@Nullable Uri uri) {
-        destinationChosen(uri);
-    }
-
     private void startGoogleExportFlow() {
         List<AccountExportOperations.GoogleIncompatibility> incompatibilities;
         try {
@@ -477,7 +457,7 @@ public final class ExportActivity extends SecureActivity {
             StringBuilder sb = new StringBuilder();
             sb.append(getString(R.string.export_google_incompatible_intro)).append("\n\n");
             for (AccountExportOperations.GoogleIncompatibility item : incompatibilities) {
-                String name = TransferUiHelpers.accountName(this, item.issuer, item.label);
+                String name = AccountDisplayNames.format(this, item.issuer, item.label);
                 sb.append("• ").append(name).append("：")
                         .append(TransferUiHelpers.compatibilityReasons(this, item.reasons)).append("\n");
             }
@@ -503,7 +483,7 @@ public final class ExportActivity extends SecureActivity {
                 .setTitle(R.string.export_google_batch_title)
                 .setView(container)
                 .setNegativeButton(R.string.action_cancel, null)
-                .setPositiveButton(R.string.export_password_next, null)
+                .setPositiveButton(R.string.export_google_generate_qr, null)
                 .create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String text = input.getText() == null ? "" : input.getText().toString().trim();
@@ -518,23 +498,19 @@ public final class ExportActivity extends SecureActivity {
                 Toast.makeText(this, R.string.export_google_batch_invalid, Toast.LENGTH_SHORT).show();
                 return;
             }
-            setRequest(ExportRequest.Format.GOOGLE, batchSize, null);
             dialog.dismiss();
-            createGoogleTextLauncher.launch(defaultFileName("codepop-google-migration", "txt"));
+            startActivity(QrExportActivity.createIntent(
+                    this, ExportRequest.Format.GOOGLE, selectedIds, batchSize));
         }));
         dialog.show();
         focusAndShowKeyboard(dialog, input);
-    }
-
-    private void onGoogleTextDestinationChosen(@Nullable Uri uri) {
-        destinationChosen(uri);
     }
 
     private void showError(RuntimeException error) {
         String message;
         if (error instanceof AccountExportOperations.ExportSecretException) {
             AccountExportOperations.ExportSecretException ex = (AccountExportOperations.ExportSecretException) error;
-            String name = TransferUiHelpers.accountName(this, ex.issuer, ex.label);
+            String name = AccountDisplayNames.format(this, ex.issuer, ex.label);
             message = getString(R.string.export_secret_aborted,
                     name, UiErrorMessages.forSecret(this, ex.cause.getReason()));
         } else if (error instanceof TransferDocumentIo.Failure) {

@@ -120,13 +120,31 @@
                     android:inputType="textPassword" />
             </com.google.android.material.textfield.TextInputLayout>
 
-            <!-- Unified file chooser for all formats -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/chooseFileButton"
+            <!-- Unified file chooser and QR scanner -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="@string/import_choose_backup_file" />
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/chooseFileButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/import_choose_backup_file" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/scanQrButton"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/qr_scan_button"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_qr_scan"
+                    app:iconGravity="textStart" />
+            </LinearLayout>
 
             <!-- Unified text paste panel for JSON and Google migration URIs -->
             <LinearLayout

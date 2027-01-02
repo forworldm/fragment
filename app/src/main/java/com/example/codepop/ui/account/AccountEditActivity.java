@@ -10,6 +10,8 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -22,16 +24,20 @@ import com.example.codepop.accounts.AccountGroup;
 import com.example.codepop.accounts.AccountTag;
 import com.example.codepop.accounts.TotpAccount;
 import com.example.codepop.application.account.AccountDraft;
+import com.example.codepop.application.account.OtpAuthAccountDraft;
+import com.example.codepop.application.transfer.QrScanSession;
 import com.example.codepop.databinding.ActivityAccountEditBinding;
 import com.example.codepop.databinding.DialogNameInputBinding;
 import com.example.codepop.storage.StorageException;
 import com.example.codepop.totp.Base32;
 import com.example.codepop.totp.OtpAlgorithm;
 import com.example.codepop.totp.TotpParameters;
+import com.example.codepop.transfer.TransferException;
 import com.example.codepop.ui.common.OtpFormatter;
 import com.example.codepop.ui.common.SecretInputHelper;
 import com.example.codepop.ui.common.SecureActivity;
 import com.example.codepop.ui.common.UiErrorMessages;
+import com.example.codepop.ui.qr.QrScanActivity;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -69,6 +75,17 @@ public final class AccountEditActivity extends SecureActivity {
     private boolean formEnabled;
     private boolean saving;
 
+    private final ActivityResultLauncher<Intent> scanQrLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != RESULT_OK || result.getData() == null) {
+                    return;
+                }
+                ArrayList<String> texts = result.getData().getStringArrayListExtra(QrScanActivity.EXTRA_RESULTS);
+                if (texts != null && !texts.isEmpty()) {
+                    applyScannedOtpAuthUri(texts.get(0));
+                }
+            });
+
     public static Intent createAddIntent(Context context) {
         return new Intent(context, AccountEditActivity.class);
     }
@@ -101,6 +118,10 @@ public final class AccountEditActivity extends SecureActivity {
             binding.toolbar.setTitle(titleRes);
         }
         binding.addSecretSection.setVisibility(isEdit ? View.GONE : View.VISIBLE);
+        binding.scanQrButton.setVisibility(isEdit ? View.GONE : View.VISIBLE);
+        binding.scanQrButton.setOnClickListener(v ->
+                scanQrLauncher.launch(QrScanActivity.createIntent(this,
+                        QrScanSession.Format.OTPAUTH)));
         binding.replaceSecretButton.setVisibility(isEdit ? View.VISIBLE : View.GONE);
 
         setupSecretWatcher();
@@ -655,6 +676,60 @@ public final class AccountEditActivity extends SecureActivity {
             paramsExpanded = true;
             binding.paramsDetailSection.setVisibility(View.VISIBLE);
             binding.paramsToggleText.setText(R.string.account_params_toggle_collapse);
+        }
+    }
+
+    private void applyScannedOtpAuthUri(String rawUri) {
+        try (OtpAuthAccountDraft draft = OtpAuthAccountDraft.decode(rawUri)) {
+            byte[] secret = draft.copySecret();
+            try {
+                binding.issuerInput.setText(draft.issuer);
+                binding.labelInput.setText(draft.label);
+                binding.secretInput.setText(Base32.encode(secret));
+            } finally {
+                Arrays.fill(secret, (byte) 0);
+            }
+
+            TotpParameters parameters = draft.parameters;
+            binding.secretCleanBanner.setVisibility(View.GONE);
+            applyAlgorithmChip(parameters.getAlgorithm().name());
+            applyDigitsChip(parameters.getDigits());
+            binding.periodInput.setText(String.valueOf(parameters.getPeriodSeconds()));
+            binding.t0Input.setText("0");
+            updateParamsSummary();
+
+            if (!parameters.equals(TotpParameters.DEFAULT)) {
+                expandParamsIfNeeded();
+            }
+            Snackbar.make(binding.getRoot(), draft.usedDefaults
+                    ? R.string.qr_filled_with_defaults : R.string.qr_filled_check, Snackbar.LENGTH_LONG).show();
+        } catch (OtpAuthAccountDraft.Unsupported e) {
+            int resource;
+            Object value = e.value;
+            switch (e.problem) {
+                case TYPE:
+                    resource = "hotp".equalsIgnoreCase(e.value)
+                            ? R.string.qr_error_hotp_unsupported
+                            : R.string.qr_error_type_unsupported;
+                    break;
+                case EMPTY_SECRET:
+                    resource = R.string.qr_error_empty_secret;
+                    break;
+                case ALGORITHM:
+                    resource = R.string.qr_error_algo_unsupported;
+                    break;
+                case DIGITS:
+                    resource = R.string.qr_error_digits_invalid;
+                    value = Integer.parseInt(e.value);
+                    break;
+                default:
+                    resource = R.string.qr_error_period_invalid;
+                    value = Integer.parseInt(e.value);
+                    break;
+            }
+            Snackbar.make(binding.getRoot(), getString(resource, value), Snackbar.LENGTH_LONG).show();
+        } catch (TransferException e) {
+            Snackbar.make(binding.getRoot(), R.string.qr_error_invalid_otpauth, Snackbar.LENGTH_LONG).show();
         }
     }
 

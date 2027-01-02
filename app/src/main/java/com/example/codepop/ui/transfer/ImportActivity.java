@@ -1,8 +1,10 @@
 package com.example.codepop.ui.transfer;
 
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.Toast;
 
@@ -23,12 +25,15 @@ import com.example.codepop.application.transfer.ImportCategoryValidator;
 import com.example.codepop.application.transfer.ImportDecoder;
 import com.example.codepop.application.transfer.ImportEntryDraft;
 import com.example.codepop.application.transfer.ImportSession;
+import com.example.codepop.application.transfer.QrScanSession;
 import com.example.codepop.databinding.ActivityImportBinding;
 import com.example.codepop.databinding.ItemImportHeaderBinding;
 import com.example.codepop.storage.StorageException;
 import com.example.codepop.transfer.TransferException;
 import com.example.codepop.ui.common.SecureActivity;
+import com.example.codepop.ui.common.TransferDocumentIo;
 import com.example.codepop.ui.common.UiErrorMessages;
+import com.example.codepop.ui.qr.QrScanActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 
@@ -56,6 +61,18 @@ public final class ImportActivity extends SecureActivity {
 
     private final ActivityResultLauncher<String[]> openFileLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onFileSelected);
+    private final ActivityResultLauncher<Intent> scanQrLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != RESULT_OK || result.getData() == null) {
+                    return;
+                }
+                ArrayList<String> texts = result.getData().getStringArrayListExtra(QrScanActivity.EXTRA_RESULTS);
+                if (texts == null || texts.isEmpty()) {
+                    return;
+                }
+                String joined = TextUtils.join("\n", texts);
+                model.read(app(), null, joined.getBytes(StandardCharsets.UTF_8), new char[0]);
+            });
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -139,6 +156,13 @@ public final class ImportActivity extends SecureActivity {
             openFileLauncher.launch(new String[] {"*/*"});
         });
 
+        binding.scanQrButton.setOnClickListener(v -> {
+            scanQrLauncher.launch(QrScanActivity.createIntent(this,
+                    selectedFormat == ImportSession.Format.GOOGLE_MIGRATION
+                            ? QrScanSession.Format.GOOGLE
+                            : QrScanSession.Format.JSON));
+        });
+
         binding.parseTextButton.setOnClickListener(v -> {
             String raw = binding.textPasteInput.getText() == null
                     ? "" : binding.textPasteInput.getText().toString().trim();
@@ -158,6 +182,7 @@ public final class ImportActivity extends SecureActivity {
             case TOTP_CLI_JSON:
                 binding.formatDescText.setText(R.string.import_format_totp_cli_desc);
                 binding.chooseFileButton.setText(R.string.import_choose_json_file);
+                binding.scanQrButton.setVisibility(View.VISIBLE);
                 binding.passwordLayout.setVisibility(View.GONE);
                 binding.textPastePanel.setVisibility(View.VISIBLE);
                 binding.textPasteLayout.setHint(getString(R.string.import_paste_json_hint));
@@ -166,6 +191,7 @@ public final class ImportActivity extends SecureActivity {
             case GOOGLE_MIGRATION:
                 binding.formatDescText.setText(R.string.import_format_google_desc);
                 binding.chooseFileButton.setText(R.string.import_choose_google_file);
+                binding.scanQrButton.setVisibility(View.VISIBLE);
                 binding.passwordLayout.setVisibility(View.GONE);
                 binding.textPastePanel.setVisibility(View.VISIBLE);
                 binding.textPasteLayout.setHint(getString(R.string.import_google_uri_hint));
@@ -175,6 +201,7 @@ public final class ImportActivity extends SecureActivity {
             default:
                 binding.formatDescText.setText(R.string.import_format_cpbk_desc);
                 binding.chooseFileButton.setText(R.string.import_choose_backup_file);
+                binding.scanQrButton.setVisibility(View.GONE);
                 binding.passwordLayout.setVisibility(View.VISIBLE);
                 binding.textPastePanel.setVisibility(View.GONE);
                 break;
@@ -219,7 +246,7 @@ public final class ImportActivity extends SecureActivity {
     }
 
     private void renderTaskState() {
-        if (model.busy) {
+        if (model.isBusy()) {
             showProgress(model.busyMessageRes);
             return;
         }
@@ -227,9 +254,8 @@ public final class ImportActivity extends SecureActivity {
         if (model.pendingSource != null && passwordDialog == null) {
             promptBackupPassword();
         }
-        if (model.error != null) {
-            RuntimeException error = model.error;
-            model.error = null;
+        RuntimeException error = model.takeError();
+        if (error != null) {
             showError(error);
         }
         if (model.summary != null) {
@@ -485,7 +511,7 @@ public final class ImportActivity extends SecureActivity {
     }
 
     private void commitImport() {
-        if (model.busy || session == null || session.countSelected() == 0
+        if (model.isBusy() || session == null || session.countSelected() == 0
                 || session.countSelectedBlocked() > 0
                 || !ImportCategoryValidator.isValid(session, existingCatalog)) {
             return;
@@ -494,7 +520,7 @@ public final class ImportActivity extends SecureActivity {
     }
 
     private void handleBack() {
-        if (model.busy) {
+        if (model.isBusy()) {
             return;
         }
         if (session != null && binding.reviewContainer.getVisibility() == View.VISIBLE) {

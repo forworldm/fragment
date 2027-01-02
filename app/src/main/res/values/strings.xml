@@ -177,7 +177,7 @@
     <string name="import_choose_file">选择文件并解析</string>
     <string name="import_choose_backup_file">选择备份文件（.cpbk）</string>
     <string name="import_choose_json_file">选择 JSON 文件</string>
-    <string name="import_choose_google_file">选择链接文件（文本）</string>
+    <string name="import_choose_google_file">选择链接文件</string>
     <string name="import_paste_json_hint">或在此粘贴 JSON 内容</string>
     <string name="import_parse_text">解析粘贴内容</string>
     <string name="import_text_required">请先输入内容</string>
@@ -277,6 +277,7 @@
     <string name="export_google_batch_title">设置分片大小</string>
     <string name="export_google_batch_hint">每个链接最多包含账户数</string>
     <string name="export_google_batch_invalid">请输入大于 0 的整数</string>
+    <string name="export_google_generate_qr">生成二维码</string>
     <string name="export_google_success">已导出 %1$d 个账户（共 %2$d 条链接）</string>
     <string name="export_success">已导出 %1$d 个账户</string>
     <string name="export_secret_aborted">导出已中止：账户“%1$s”无法读取密钥（%2$s）</string>
@@ -322,4 +323,50 @@
     <string name="export_incompatible_initial_time">非零起始时间（%1$d 秒）</string>
     <string name="export_incompatible_digits">%1$d 位验证码</string>
     <string name="import_category_from_document">%1$s（导入来源）</string>
+
+    <!-- QR Code -->
+    <string name="qr_scan_button">扫描二维码</string>
+    <string name="qr_scan_title">扫描二维码</string>
+    <string name="qr_scan_hint">将二维码置于框内，或从相册选择图片</string>
+    <string name="qr_scan_hint_multi">可连续扫描多张二维码，完成后点击右下角“完成”</string>
+    <string name="qr_pick_image">从图片导入</string>
+    <string name="qr_torch_on">开灯</string>
+    <string name="qr_torch_off">关灯</string>
+    <string name="qr_camera_permission_denied">未授予相机权限，仍可点击下方“从图片导入”</string>
+    <string name="qr_camera_unavailable">当前设备无法打开相机，可使用“从图片导入”</string>
+    <string name="qr_image_read_failed">读取所选图片失败</string>
+    <string name="qr_not_found_in_image">未在图片中识别到二维码</string>
+    <string name="qr_scanned_count">已扫描 %1$d 张 · 管理</string>
+    <string name="qr_scanned_count_empty">已扫描 0 张</string>
+    <string name="qr_scanned_added">已添加第 %1$d 张二维码</string>
+    <string name="qr_scanned_duplicate">已扫描过此二维码</string>
+    <string name="qr_filled_check">已填入账户信息，请核对后保存</string>
+    <string name="qr_filled_with_defaults">已填入账户信息，未指定的参数已按常用默认值填入，请核对后保存</string>
+    <string name="qr_error_invalid_otpauth">无法识别该二维码，请确认是有效的两步验证二维码</string>
+    <string name="qr_error_hotp_unsupported">暂不支持基于计数器的验证码（HOTP）</string>
+    <string name="qr_error_type_unsupported">暂不支持该验证类型：%1$s</string>
+    <string name="qr_error_algo_unsupported">暂不支持该算法：%1$s</string>
+    <string name="qr_error_digits_invalid">不支持该验证码位数：%1$d</string>
+    <string name="qr_error_period_invalid">刷新周期无效：%1$d 秒</string>
+    <string name="qr_error_empty_secret">二维码中缺少有效密钥</string>
+    <string name="qr_export_title">导出二维码</string>
+    <string name="qr_export_account_count">共 %1$d 个账户</string>
+    <string name="qr_page_indicator">第 %1$d / %2$d 张</string>
+    <string name="qr_prev_page">上一张</string>
+    <string name="qr_next_page">下一张</string>
+    <string name="qr_save_image">保存二维码</string>
+    <string name="qr_save_file">保存文件</string>
+    <string name="qr_saved_image">二维码已保存</string>
+    <string name="qr_saved_file">文件已保存</string>
+    <string name="qr_too_large_google">当前分片内容过大，无法生成二维码，请减小分片大小或保存为文件。</string>
+    <string name="qr_too_large_json">内容过大，无法生成单张二维码，请保存为文件。</string>
+    <string name="export_risk_google_qr_save">二维码图片未加密，扫描即可读取所选账户密钥，保存后请妥善保管并及时删除。确定保存？</string>
+    <string name="export_risk_json_qr_save">二维码图片未加密，扫描即可读取所选账户密钥，保存后请妥善保管并及时删除。确定保存？</string>
+    <string name="qr_export_restarted">导出会话已重新生成，请核对当前分片后再保存</string>
+    <string name="qr_save_interrupted">原保存会话已中断，请核对当前内容后重新保存</string>
+    <string name="qr_scan_restarted">扫描会话已中断，请重新扫描二维码</string>
+    <string name="qr_wrong_format">该二维码不属于当前选择的格式，请重新扫描</string>
+    <string name="qr_scan_limit">本次扫描内容已达上限，请先完成导入</string>
+    <string name="qr_manage_scanned">管理已扫描内容</string>
+    <string name="qr_remove_scanned_item">移除第 %1$d 张二维码</string>
 </resources>

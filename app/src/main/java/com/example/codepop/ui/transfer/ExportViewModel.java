@@ -7,6 +7,8 @@ import com.example.codepop.R;
 import com.example.codepop.accounts.AccountCatalog;
 import com.example.codepop.accounts.AccountQuery;
 import com.example.codepop.application.transfer.ExportRequest;
+import com.example.codepop.ui.common.TransferDocumentIo;
+import com.example.codepop.ui.common.TransferTaskModel;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -33,7 +35,7 @@ public final class ExportViewModel extends TransferTaskModel {
     String keyword = "";
 
     void load(CodePopApp app) {
-        if (catalog != null || busy) {
+        if (catalog != null || isBusy()) {
             return;
         }
         busyMessageRes = R.string.transfer_working;
@@ -47,7 +49,7 @@ public final class ExportViewModel extends TransferTaskModel {
     }
 
     void export(CodePopApp app, Uri uri) {
-        if (busy) {
+        if (isBusy()) {
             destination = uri;
             return;
         }

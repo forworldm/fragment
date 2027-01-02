@@ -6,9 +6,30 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
 public class Base32Test {
+    @Test
+    public void encodesUnpaddedRfc4648Vectors() {
+        String[][] vectors = {{"", ""}, {"f", "MY"}, {"fo", "MZXQ"}, {"foo", "MZXW6"},
+                {"foob", "MZXW6YQ"}, {"fooba", "MZXW6YTB"}, {"foobar", "MZXW6YTBOI"}};
+        for (String[] vector : vectors) {
+            assertEquals(vector[1], Base32.encode(vector[0].getBytes(StandardCharsets.US_ASCII)));
+        }
+        assertThrows(NullPointerException.class, () -> Base32.encode(null));
+    }
+
+    @Test
+    public void encodingRoundTripsBinaryInputsAcrossBitBoundaries() {
+        java.util.Random random = new java.util.Random(42);
+        for (int length = 1; length <= 256; length++) {
+            byte[] bytes = new byte[length];
+            random.nextBytes(bytes);
+            assertArrayEquals(bytes, Base32.decode(Base32.encode(bytes)));
+        }
+    }
+
     @Test
     public void decodesRfc4648VectorsWithAndWithoutPadding() {
         String[][] vectors = {

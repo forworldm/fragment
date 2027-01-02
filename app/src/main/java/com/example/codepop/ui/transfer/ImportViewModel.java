@@ -8,6 +8,8 @@ import com.example.codepop.accounts.AccountCatalog;
 import com.example.codepop.application.transfer.AccountImportOperations;
 import com.example.codepop.application.transfer.ImportDecoder;
 import com.example.codepop.application.transfer.ImportSession;
+import com.example.codepop.ui.common.TransferDocumentIo;
+import com.example.codepop.ui.common.TransferTaskModel;
 
 import java.time.Instant;
 import java.util.Arrays;

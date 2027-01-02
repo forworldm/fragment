@@ -18,16 +18,6 @@ final class TransferUiHelpers {
     private TransferUiHelpers() {
     }
 
-    static String accountName(Context context, String issuer, String label) {
-        if (issuer.isEmpty() && label.isEmpty()) {
-            return context.getString(R.string.transfer_unnamed);
-        }
-        if (issuer.isEmpty()) {
-            return label;
-        }
-        return label.isEmpty() ? issuer : issuer + " · " + label;
-    }
-
     static String batchNotes(Context context,
             List<BatchIssue> issues) {
         List<String> lines = new ArrayList<>();

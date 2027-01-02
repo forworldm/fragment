@@ -7,8 +7,8 @@ import android.os.Looper;
 import com.example.codepop.application.account.AccountOperations;
 import com.example.codepop.application.otp.OtpCodeCache;
 import com.example.codepop.application.otp.OtpCodeLoader;
-import com.example.codepop.application.transfer.AccountImportOperations;
 import com.example.codepop.application.transfer.AccountExportOperations;
+import com.example.codepop.application.transfer.AccountImportOperations;
 import com.example.codepop.storage.SqliteAccountStore;
 import com.example.codepop.storage.android.AndroidAccountStorage;
 import com.example.codepop.totp.TotpGenerator;
@@ -18,6 +18,7 @@ import com.example.codepop.ui.common.ClipboardHelper;
 import java.time.Clock;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 /** Application container managing storage lifetime, background execution, and shared helpers. */
 public final class CodePopApp extends Application {
@@ -37,6 +38,11 @@ public final class CodePopApp extends Application {
         return thread;
     });
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService backgroundExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "codepop-background");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final TotpGenerator totpGenerator = JcaTotp.createGenerator();
     private final OtpCodeCache otpCodeCache = new OtpCodeCache();
 
@@ -109,6 +115,17 @@ public final class CodePopApp extends Application {
         return storage.getStore();
     }
 
+    public <T> void runBackground(Supplier<T> task, Callback<T> callback) {
+        backgroundExecutor.execute(() -> {
+            try {
+                T result = task.get();
+                mainHandler.post(() -> callback.onSuccess(result));
+            } catch (RuntimeException e) {
+                mainHandler.post(() -> callback.onError(e));
+            }
+        });
+    }
+
     @Override
     public void onTerminate() {
         if (storage != null) {
@@ -116,6 +133,7 @@ public final class CodePopApp extends Application {
             storage = null;
         }
         executor.shutdownNow();
+        backgroundExecutor.shutdownNow();
         super.onTerminate();
     }
 }
