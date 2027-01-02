@@ -20,8 +20,9 @@ import javax.crypto.spec.SecretKeySpec;
 public final class BackupCodec {
     private static final int MAGIC = 0x4350424b;
     private static final int HEADER_SIZE = 42;
-    private static final int ITERATIONS = 1_300_000;
-    private static final int MAX_ITERATIONS = 2_600_000;
+    private static final int KDF_PBKDF2_SHA512 = 1;
+    private static final int ITERATIONS = 220_000;
+    private static final int MAX_ITERATIONS = 440_000;
 
     public byte[] encode(TransferArchive archive, char[] password, Instant exportedAt) {
         password(password);
@@ -41,7 +42,7 @@ public final class BackupCodec {
             byte[] header = ByteBuffer.allocate(HEADER_SIZE)
                     .putInt(MAGIC)
                     .putShort((short) 1)
-                    .put((byte) 1)
+                    .put((byte) KDF_PBKDF2_SHA512)
                     .putInt(ITERATIONS)
                     .put(salt)
                     .put((byte) 1)
@@ -91,7 +92,7 @@ public final class BackupCodec {
         }
 
         int version = header.getShort() & 0xffff, kdf = header.get() & 0xff;
-        if (version != 1 || kdf != 1) {
+        if (version != 1 || kdf != KDF_PBKDF2_SHA512) {
             throw new TransferException(TransferException.Reason.UNSUPPORTED_VERSION);
         }
 
@@ -136,7 +137,7 @@ public final class BackupCodec {
         PBEKeySpec spec = new PBEKeySpec(password, salt, iterations, 256);
 
         try {
-            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).getEncoded();
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA512").generateSecret(spec).getEncoded();
         } finally {
             spec.clearPassword();
         }

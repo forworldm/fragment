@@ -39,7 +39,11 @@ public class BackupCodecTest {
                 TestArchives.same(archive, restored.getArchive());
             }
 
-            assertEquals(0x4350424b, ByteBuffer.wrap(first).getInt());
+            ByteBuffer header = ByteBuffer.wrap(first);
+            assertEquals(0x4350424b, header.getInt());
+            assertEquals((short) 1, header.getShort());
+            assertEquals((byte) 1, header.get());
+            assertEquals(220_000, header.getInt());
             assertFalse(new String(first, java.nio.charset.StandardCharsets.ISO_8859_1).contains("alice"));
         } finally {
             Arrays.fill(password, '\0');
@@ -67,12 +71,23 @@ public class BackupCodecTest {
     public void invalidVersionAndKdfCostAreRejectedBeforeDerivation() {
         byte[] bytes = new byte[60];
         ByteBuffer.wrap(bytes).putInt(0x4350424b).putShort((short) 1).put((byte) 1).putInt(Integer.MAX_VALUE);
-
         assertEquals(TransferException.Reason.INVALID_FORMAT,
                 assertThrows(TransferException.class, () -> new BackupCodec().decode(bytes, PASSWORD)).getReason());
 
-        bytes[5] = 2;
+        ByteBuffer.wrap(bytes).putInt(0x4350424b).putShort((short) 1).put((byte) 1).putInt(219_999);
+        assertEquals(TransferException.Reason.INVALID_FORMAT,
+                assertThrows(TransferException.class, () -> new BackupCodec().decode(bytes, PASSWORD)).getReason());
 
+        ByteBuffer.wrap(bytes).putInt(0x4350424b).putShort((short) 1).put((byte) 1).putInt(440_001);
+        assertEquals(TransferException.Reason.INVALID_FORMAT,
+                assertThrows(TransferException.class, () -> new BackupCodec().decode(bytes, PASSWORD)).getReason());
+
+        bytes[6] = 2;
+        assertEquals(TransferException.Reason.UNSUPPORTED_VERSION,
+                assertThrows(TransferException.class, () -> new BackupCodec().decode(bytes, PASSWORD)).getReason());
+
+        bytes[5] = 2;
+        bytes[6] = 1;
         assertEquals(TransferException.Reason.UNSUPPORTED_VERSION,
                 assertThrows(TransferException.class, () -> new BackupCodec().decode(bytes, PASSWORD)).getReason());
         assertThrows(TransferException.class, () -> new BackupCodec().decode(new byte[0], PASSWORD));
