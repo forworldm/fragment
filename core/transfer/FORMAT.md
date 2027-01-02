@@ -77,7 +77,9 @@ blob secret
 ## Google 迁移线格式
 
 用于互通的独立格式：标准 Base64 编码 protobuf，作为 percent-encoded `data`
-参数放入 `otpauth-migration://offline?data=...`。
+参数放入 `otpauth-migration://offline?data=...`。支持 `offline` 与 `offline/`、
+大小写不敏感的 scheme/host，忽略 `#fragment`；`data` 之外的未知 query 参数
+报告 `UNSUPPORTED_FIELD`，重复 `data` 参数或缺少 `=` 的异常分段报错。
 
 | Message | 字段 | 含义 |
 | --- | --- | --- |

@@ -29,12 +29,17 @@ final class UriData {
         String encoded = null;
         for (String pair : uri.substring(query + 1).split("&", -1)) {
             int equals = pair.indexOf('=');
-            if (equals >= 0 && pair.substring(0, equals).equals("data")) {
-                if (encoded != null) {
-                    throw TransferLimits.invalid();
-                }
-                encoded = pair.substring(equals + 1);
+            if (equals <= 0) {
+                throw TransferLimits.invalid();
             }
+            String key = pair.substring(0, equals);
+            if (!key.equals("data")) {
+                throw new TransferException(TransferException.Reason.UNSUPPORTED_FIELD);
+            }
+            if (encoded != null) {
+                throw TransferLimits.invalid();
+            }
+            encoded = pair.substring(equals + 1);
         }
         if (encoded == null) {
             throw TransferLimits.invalid();

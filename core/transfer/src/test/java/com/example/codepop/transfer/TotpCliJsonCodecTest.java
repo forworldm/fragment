@@ -93,10 +93,10 @@ public class TotpCliJsonCodecTest {
 
     @Test
     public void unrecognizedFieldsAreReportedRatherThanSilentlyDiscarded() {
-        assertEquals(TransferException.Reason.UNSUPPORTED_FIELD,
-                assertThrows(TransferException.class,
-                        () -> codec.decode(json("[{\"name\":\"alice\",\"secret\":\"MY\",\"extra\":1}]")))
-                                .getReason());
+        TransferException error = assertThrows(TransferException.class,
+                () -> codec.decode(json("[{\"name\":\"alice\",\"secret\":\"MY\"},{\"name\":\"bob\",\"secret\":\"MY\",\"extra\":1}]")));
+        assertEquals(TransferException.Reason.UNSUPPORTED_FIELD, error.getReason());
+        assertEquals(2, error.getPosition());
     }
 
     @Test

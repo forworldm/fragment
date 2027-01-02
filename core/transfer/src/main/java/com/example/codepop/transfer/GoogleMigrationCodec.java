@@ -201,7 +201,7 @@ public final class GoogleMigrationCodec {
 
     private static int int32(ProtoWire.Reader reader) {
         long value = reader.scalar();
-        if (value < Integer.MIN_VALUE || value > 0xffff_ffffL) {
+        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
             throw TransferLimits.invalid();
         }
 

@@ -23,7 +23,34 @@ public final class FilterSheetDialog {
         void onReset();
     }
 
+    public interface OnTagFilterListener {
+        void onApply(Set<UUID> tagIds, AccountQuery.TagMatch match);
+        void onReset();
+    }
+
     private FilterSheetDialog() {
+    }
+
+    public static void showTagFilter(
+            Context context,
+            AccountCatalog catalog,
+            Set<UUID> currentTags,
+            AccountQuery.TagMatch currentMatch,
+            OnTagFilterListener listener
+    ) {
+        showInternal(context, catalog, false, AccountQuery.Sort.MANUAL, false,
+                currentTags, currentMatch, new OnApplyListener() {
+                    @Override
+                    public void onApply(AccountQuery.Sort sort, boolean pinnedOnly,
+                                        Set<UUID> tagIds, AccountQuery.TagMatch match) {
+                        listener.onApply(tagIds, match);
+                    }
+
+                    @Override
+                    public void onReset() {
+                        listener.onReset();
+                    }
+                });
     }
 
     public static void show(
@@ -35,9 +62,31 @@ public final class FilterSheetDialog {
             AccountQuery.TagMatch currentMatch,
             OnApplyListener listener
     ) {
+        showInternal(context, catalog, true, currentSort, currentPinnedOnly,
+                currentTags, currentMatch, listener);
+    }
+
+    private static void showInternal(
+            Context context,
+            AccountCatalog catalog,
+            boolean showSortAndPinned,
+            AccountQuery.Sort currentSort,
+            boolean currentPinnedOnly,
+            Set<UUID> currentTags,
+            AccountQuery.TagMatch currentMatch,
+            OnApplyListener listener
+    ) {
         BottomSheetDialog dialog = new BottomSheetDialog(context);
         SheetFilterBinding binding = SheetFilterBinding.inflate(LayoutInflater.from(context));
         dialog.setContentView(binding.getRoot());
+
+        if (showSortAndPinned) {
+            binding.sheetTitle.setText(R.string.filter_title);
+            binding.sortAndPinnedSection.setVisibility(View.VISIBLE);
+        } else {
+            binding.sheetTitle.setText(R.string.filter_tags_section);
+            binding.sortAndPinnedSection.setVisibility(View.GONE);
+        }
 
         switch (currentSort) {
             case ISSUER:

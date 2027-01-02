@@ -118,7 +118,8 @@ public class GoogleMigrationCodecTest {
     public void malformedWireTypesLengthsVarintsUtf8AndDuplicateScalarFieldsAreRejected() {
         for (byte[] bytes : Arrays.asList(new byte[] {0}, new byte[] {10, 127}, new byte[] {10, 1, 0},
                      new byte[] {18, 0}, new byte[] {16, 1, 16, 1}, new byte[] {10, 3, 18, 1, (byte) 0xff},
-                     new byte[] {10, 4, 32, 1, 32, 1}, new byte[] {16, -1, -1, -1, -1, -1, -1, -1, -1, -1, 2})) {
+                     new byte[] {10, 4, 32, 1, 32, 1}, new byte[] {16, -1, -1, -1, -1, -1, -1, -1, -1, -1, 2},
+                     new byte[] {16, -128, -128, -128, -128, 8})) {
             TransferException error = assertThrows(TransferException.class, () -> codec.decode(uri(bytes)));
 
             assertNull(error.getCause());
@@ -133,6 +134,12 @@ public class GoogleMigrationCodecTest {
     public void unknownFieldsAreReportedInsteadOfSilentlyDropped() {
         assertEquals(TransferException.Reason.UNSUPPORTED_FIELD,
                 assertThrows(TransferException.class, () -> codec.decode(uri(new byte[] {48, 1}))).getReason());
+        assertEquals(TransferException.Reason.UNSUPPORTED_FIELD,
+                assertThrows(TransferException.class,
+                        () -> codec.decode("otpauth-migration://offline?data=AA==&extra=1")).getReason());
+        assertEquals(TransferException.Reason.INVALID_FORMAT,
+                assertThrows(TransferException.class,
+                        () -> codec.decode("otpauth-migration://offline?data=AA==&flag")).getReason());
     }
 
     @Test

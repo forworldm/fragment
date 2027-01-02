@@ -1,15 +1,16 @@
 package com.example.codepop.ui.settings;
 
+import android.content.Intent;
 import android.os.Bundle;
 
 import androidx.annotation.Nullable;
 
 import com.example.codepop.AppSettings;
-import com.example.codepop.R;
 import com.example.codepop.accounts.AccountQuery;
 import com.example.codepop.databinding.ActivitySettingsBinding;
 import com.example.codepop.ui.common.SecureActivity;
 import com.example.codepop.ui.common.WindowSecurity;
+import com.example.codepop.ui.transfer.TransferActivity;
 
 public final class SettingsActivity extends SecureActivity {
     private ActivitySettingsBinding binding;
@@ -26,6 +27,8 @@ public final class SettingsActivity extends SecureActivity {
         binding.flagSecureRow.setOnClickListener(v -> binding.flagSecureSwitch.toggle());
         binding.compactModeRow.setOnClickListener(v -> binding.compactModeSwitch.toggle());
         binding.showTagsRow.setOnClickListener(v -> binding.showTagsSwitch.toggle());
+        binding.transferCard.setOnClickListener(v ->
+                startActivity(new Intent(this, TransferActivity.class)));
 
         binding.flagSecureSwitch.setChecked(settings.isFlagSecureEnabled());
         binding.flagSecureSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {

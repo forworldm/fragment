@@ -60,7 +60,10 @@ public final class TotpCliJsonCodec {
 
             return new TotpCliDocument(entries);
         } catch (TransferException e) {
-            throw e;
+            if (e.getPosition() >= 0) {
+                throw e;
+            }
+            throw new TransferException(e.getReason(), entries.size() + 1);
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
             // Third-party parser exceptions can include secret source text.
             throw new TransferException(TransferException.Reason.INVALID_FORMAT, entries.size() + 1);

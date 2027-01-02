@@ -7,6 +7,8 @@ import android.os.Looper;
 import com.example.codepop.application.account.AccountOperations;
 import com.example.codepop.application.otp.OtpCodeCache;
 import com.example.codepop.application.otp.OtpCodeLoader;
+import com.example.codepop.application.transfer.AccountImportOperations;
+import com.example.codepop.application.transfer.AccountExportOperations;
 import com.example.codepop.storage.SqliteAccountStore;
 import com.example.codepop.storage.android.AndroidAccountStorage;
 import com.example.codepop.totp.TotpGenerator;
@@ -39,6 +41,8 @@ public final class CodePopApp extends Application {
     private final OtpCodeCache otpCodeCache = new OtpCodeCache();
 
     private final AccountOperations accountOperations = new AccountOperations(otpCodeCache);
+    private final AccountImportOperations importOperations = new AccountImportOperations(otpCodeCache);
+    private final AccountExportOperations exportOperations = new AccountExportOperations();
     private final OtpCodeLoader otpCodeLoader = new OtpCodeLoader(otpCodeCache,
             id -> ensureStore().loadSecret(id), totpGenerator, Clock.systemUTC(),
             executor, command -> mainHandler.post(command));
@@ -72,6 +76,14 @@ public final class CodePopApp extends Application {
 
     public AccountOperations getAccountOperations() {
         return accountOperations;
+    }
+
+    public AccountImportOperations getImportOperations() {
+        return importOperations;
+    }
+
+    public AccountExportOperations getExportOperations() {
+        return exportOperations;
     }
 
     public OtpCodeLoader getOtpCodeLoader() {
