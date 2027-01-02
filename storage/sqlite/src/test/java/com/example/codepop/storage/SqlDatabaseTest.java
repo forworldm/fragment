@@ -89,7 +89,11 @@ public class SqlDatabaseTest {
 
     @Test
     public void unversionedNonemptyDatabaseIsNotOverwritten() {
-        database.transaction(session -> { session.execute("CREATE TABLE external_data (value TEXT)"); return null; });
+        database.transaction(session -> {
+            session.execute("CREATE TABLE android_metadata (locale TEXT)");
+            session.execute("CREATE TABLE external_data (value TEXT)");
+            return null;
+        });
         assertThrows(StorageException.class, () -> database.transaction(session -> {
             SqliteSchema.initialize(session); return null;
         }));
@@ -97,6 +101,20 @@ public class SqlDatabaseTest {
                 "SELECT name FROM sqlite_master WHERE name = 'external_data'")).size());
         assertEquals(0, (long) database.transaction(session -> session.query(
                 "PRAGMA user_version").get(0).integer("user_version")));
+    }
+
+    @Test
+    public void androidMetadataAloneCountsAsEmptyDatabase() {
+        database.transaction(session -> {
+            session.execute("CREATE TABLE android_metadata (locale TEXT)");
+            session.execute("INSERT INTO android_metadata VALUES ('en_US')");
+            return null;
+        });
+        database.transaction(session -> { SqliteSchema.initialize(session); return null; });
+        assertEquals(SqliteSchema.VERSION, (long) database.transaction(session -> session.query(
+                "PRAGMA user_version").get(0).integer("user_version")));
+        assertEquals("en_US", database.transaction(session -> session.query(
+                "SELECT locale FROM android_metadata").get(0).text("locale")));
     }
 
     @Test

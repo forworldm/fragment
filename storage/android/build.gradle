@@ -21,4 +21,5 @@ dependencies {
     api project(':storage:sqlite')
     coreLibraryDesugaring libs.desugar.jdk.libs
     androidTestImplementation libs.ext.junit
+    androidTestImplementation libs.espresso.core
 }

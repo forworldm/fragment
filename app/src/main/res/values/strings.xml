@@ -1,3 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CodePop</string>
+
+    <!-- Common -->
+    <string name="action_save">保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_delete">删除</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_clear">清除</string>
+    <string name="action_done">完成</string>
+    <string name="action_add">添加</string>
+    <string name="action_retry">重试</string>
+    <string name="action_confirm">确认</string>
+    <string name="action_close">关闭</string>
+    <string name="group_all">全部</string>
+    <string name="group_ungrouped">未分组</string>
+    <string name="count_format">%1$s %2$d</string>
+
+    <!-- Home -->
+    <string name="home_search_hint">搜索账户、备注或分类</string>
+    <string name="home_add_account">添加账户</string>
+    <string name="home_manage_categories">分组与标签</string>
+    <string name="home_filter_sort">筛选与排序</string>
+    <string name="home_reorder">调整顺序</string>
+    <string name="home_reorder_done">完成排序</string>
+    <string name="home_reorder_global_hint">拖动右侧手柄调整顺序；此处顺序在“全部”视图中同步生效</string>
+    <string name="home_settings">设置</string>
+    <string name="home_empty_title">还没有账户</string>
+    <string name="home_empty_desc">点击右下角“添加账户”手动录入第一个账户。</string>
+    <string name="home_no_match_title">没有匹配的账户</string>
+    <string name="home_no_match_desc">可以尝试更换关键词或清除当前筛选条件。</string>
+    <string name="home_clear_filters">清空筛选</string>
+    <string name="home_copied">已复制 %1$s 验证码</string>
+    <string name="home_copied_with_clear">已复制 %1$s 验证码（%2$d 秒后尝试清理剪贴板）</string>
+    <string name="home_secret_loading">加载中…</string>
+    <string name="home_fix_secret">修复密钥</string>
+    <string name="home_more_tags">+%1$d</string>
+    <string name="home_filter_summary_tags">标签 %1$d · %2$s</string>
+    <string name="home_filter_pinned">仅置顶</string>
+    <string name="home_filter_match_all">全部命中</string>
+    <string name="home_filter_match_any">任一命中</string>
+    <string name="home_countdown_seconds">%1$ds</string>
+    <string name="home_storage_error_title">无法读取账户数据</string>
+    <string name="home_reorder_unavailable">请先将排序切到“手动”后再调整顺序</string>
+    <string name="home_reorder_saved">顺序已保存</string>
+    <string name="home_code_unavailable">暂不可用</string>
+
+    <string name="home_filter_result_count">共 %1$d 项</string>
+    <!-- Sort labels -->
+    <string name="sort_manual">手动</string>
+    <string name="sort_issuer">发行方</string>
+    <string name="sort_label">账号</string>
+    <string name="sort_newest">最新</string>
+
+    <!-- Filter sheet -->
+    <string name="filter_title">筛选与排序</string>
+    <string name="filter_sort_section">排序方式</string>
+    <string name="filter_sort_issuer_note">未填写发行方的账户会排在最前。</string>
+    <string name="filter_pinned_only">仅显示置顶账户</string>
+    <string name="filter_tags_section">标签筛选</string>
+    <string name="filter_tags_empty">暂无标签</string>
+    <string name="filter_tag_match_mode">多标签匹配方式</string>
+    <string name="filter_apply">应用</string>
+    <string name="filter_reset">重置筛选</string>
+
+    <!-- Account add/edit -->
+    <string name="account_title_add">添加账户</string>
+    <string name="account_title_edit">编辑账户</string>
+    <string name="account_issuer_hint">发行方（可选，如 GitHub、AWS）</string>
+    <string name="account_label_hint">账号标识（如 alice@example.com）</string>
+    <string name="account_secret_hint">密钥</string>
+    <string name="account_secret_clean_prompt">检测到空格或连字符，点击可清理并预览。</string>
+    <string name="account_secret_clean_action">清理并预览</string>
+    <string name="account_secret_cleaned">已清理为：%1$s</string>
+    <string name="account_secret_required">请输入密钥</string>
+    <string name="account_secret_invalid">密钥格式无效，请检查是否包含非法字符</string>
+    <string name="account_identity_required">发行方和账号标识不能同时为空</string>
+    <string name="account_params_section">验证码设置</string>
+    <string name="account_params_summary">%1$s · %2$d 位 · %3$d 秒</string>
+    <string name="account_params_summary_with_t0">%1$s · %2$d 位 · %3$d 秒 · 起始 %4$d 秒</string>
+    <string name="account_params_toggle_expand">展开高级设置</string>
+    <string name="account_params_toggle_collapse">收起高级设置</string>
+    <string name="account_algorithm_label">算法</string>
+    <string name="account_digits_label">验证码位数</string>
+    <string name="account_period_hint">刷新周期（秒）</string>
+    <string name="account_t0_hint">起始时间（秒）</string>
+    <string name="account_period_invalid">请输入大于 0 的整数秒</string>
+    <string name="account_t0_invalid">请输入有效的非负整数秒</string>
+    <string name="account_group_label">所属分组</string>
+    <string name="account_tags_label">标签</string>
+    <string name="account_tag_new">+ 新建标签</string>
+    <string name="account_pinned">置顶此账户</string>
+    <string name="account_note_hint">备注（可选，支持多行）</string>
+    <string name="account_replace_secret">替换 / 修复密钥</string>
+    <string name="account_replace_secret_desc">新密钥将替换当前账户的密钥，不影响名称、分组、标签和备注。</string>
+    <string name="account_replace_secret_success">密钥已更新</string>
+    <string name="account_delete_title">删除账户</string>
+    <string name="account_delete_message">确定删除“%1$s”？删除后该账户及密钥将无法恢复。</string>
+    <string name="account_saved">账户已保存</string>
+    <string name="account_deleted">账户已删除</string>
+    <string name="account_not_found">该账户已不存在</string>
+
+    <!-- Categories -->
+    <string name="category_title">分组与标签</string>
+    <string name="category_tab_groups">分组</string>
+    <string name="category_tab_tags">标签</string>
+    <string name="category_add_group">新建分组</string>
+    <string name="category_edit_group">编辑分组</string>
+    <string name="category_add_tag">新建标签</string>
+    <string name="category_edit_tag">编辑标签</string>
+    <string name="category_name_hint">名称</string>
+    <string name="category_name_required">名称不能为空</string>
+    <string name="category_account_count">%1$d 个账户</string>
+    <string name="category_empty_groups">暂无分组</string>
+    <string name="category_empty_tags">暂无标签</string>
+    <string name="category_tag_order_hint">标签按名称自动排序，可同时用于不同分组的账户。</string>
+    <string name="category_group_order_hint">拖动右侧手柄可调整分组顺序。</string>
+    <string name="category_delete_group_title">删除分组</string>
+    <string name="category_delete_group_message">将删除分组“%1$s”。其中的 %2$d 个账户将变为“未分组”，不会删除账户、标签或密钥。</string>
+    <string name="category_delete_tag_title">删除标签</string>
+    <string name="category_delete_tag_message">将删除标签“%1$s”，并从 %2$d 个账户上移除该标签，不会删除账户。</string>
+    <string name="category_saved">已保存</string>
+    <string name="category_deleted">已删除</string>
+
+    <!-- Settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_security">隐私与安全</string>
+    <string name="settings_flag_secure_title">防截屏与后台隐私保护</string>
+    <string name="settings_flag_secure_desc">开启后禁止截屏、录屏，并在切换应用时隐藏内容预览。</string>
+    <string name="settings_clipboard_clear_title">剪贴板自动清理</string>
+    <string name="settings_clipboard_clear_off">关闭</string>
+    <string name="settings_clipboard_clear_30">30 秒</string>
+    <string name="settings_clipboard_clear_60">60 秒</string>
+    <string name="settings_clipboard_clear_note">应用运行时会尝试清理仍带有本次复制标记的验证码；系统限制可能导致清理失败。</string>
+    <string name="settings_section_display">显示</string>
+    <string name="settings_compact_mode_title">紧凑模式</string>
+    <string name="settings_compact_mode_desc">减小卡片间距，同一屏幕显示更多账户。</string>
+    <string name="settings_show_tags_title">列表中显示标签</string>
+    <string name="settings_show_tags_desc">列表卡片中最多显示 2 个标签，其余折叠为数量提示。</string>
+    <string name="settings_default_sort_title">默认排序方式</string>
+    <string name="settings_section_data">数据</string>
+    <string name="settings_coming_soon">即将开放</string>
+    <string name="settings_transfer_title">导入与导出</string>
+    <string name="settings_transfer_desc">即将支持加密备份迁移与其他格式导入导出。</string>
+    <string name="settings_backup_note">账户数据仅保存在本机，不会参与系统云备份。</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_about_title">CodePop</string>
+    <string name="settings_about_desc">离线动态验证码工具，数据仅存储在本地设备。</string>
+
+    <!-- Error mappings -->
+    <string name="error_secret_missing">未找到密钥，请修复</string>
+    <string name="error_secret_corrupt">密钥已损坏或无法读取，请修复</string>
+    <string name="error_secret_key_unavailable">暂时无法访问系统安全密钥</string>
+    <string name="error_secret_account_missing">账户已不存在</string>
+    <string name="error_storage_duplicate_name">已存在相同名称，请换一个</string>
+    <string name="error_storage_duplicate_id">该记录已存在</string>
+    <string name="error_storage_not_found">目标记录已不存在，请刷新后重试</string>
+    <string name="error_storage_invalid_ref">所选分组或标签已不存在，请重新选择</string>
+    <string name="error_storage_busy">操作繁忙，请稍后重试</string>
+    <string name="error_storage_full">设备存储空间不足</string>
+    <string name="error_storage_corrupt">本地数据损坏，已保留原文件以防丢失</string>
+    <string name="error_storage_invalid_data">数据无效，请检查输入内容</string>
+    <string name="error_storage_schema">当前版本暂无法读取此数据文件</string>
+    <string name="error_storage_generic">操作失败，请稍后重试</string>
+    <string name="error_transfer_unsupported_field">文件包含当前版本不支持的内容</string>
+    <string name="error_transfer_unsupported_field_at">文件包含当前版本不支持的内容（第 %1$d 项）</string>
+    <string name="error_transfer_unsupported_version">不支持的文件版本或加密方式</string>
+    <string name="error_transfer_auth_failed">密码错误或文件已损坏</string>
+    <string name="error_transfer_limit_exceeded">超出文件大小或条目数量限制</string>
+    <string name="error_transfer_invalid_format">文件内容格式不正确</string>
+    <string name="error_transfer_invalid_format_at">文件内容格式不正确（第 %1$d 项）</string>
+    <string name="error_transfer_crypto_unavailable">当前设备不支持该备份加密方式</string>
+    <string name="error_time_before_t0">设备时间早于账户起始时间，请检查系统时间</string>
 </resources>

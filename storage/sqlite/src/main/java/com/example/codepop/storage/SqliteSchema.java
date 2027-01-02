@@ -20,8 +20,9 @@ public final class SqliteSchema {
         if (version != 0) {
             throw new StorageException(StorageException.Reason.UNSUPPORTED_SCHEMA, "Unsupported database schema version");
         }
+        // Android SQLite creates android_metadata before invoking SQLiteOpenHelper.onCreate.
         if (!session.query("SELECT name FROM sqlite_master WHERE type = 'table' "
-                + "AND name NOT GLOB 'sqlite_*'").isEmpty()) {
+                + "AND name NOT GLOB 'sqlite_*' AND name != 'android_metadata'").isEmpty()) {
             throw new StorageException(StorageException.Reason.UNSUPPORTED_SCHEMA, "Unversioned database is not empty");
         }
         session.execute("CREATE TABLE account_groups ("

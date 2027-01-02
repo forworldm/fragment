@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cp_primary">#FF95C5F0</color>
+    <color name="cp_on_primary">#FF082D4C</color>
+    <color name="cp_primary_container">#FF19456B</color>
+    <color name="cp_on_primary_container">#FFD4E6F8</color>
+    <color name="cp_secondary">#FFB7C9DA</color>
+    <color name="cp_on_secondary">#FF213343</color>
+    <color name="cp_secondary_container">#FF34485A</color>
+    <color name="cp_on_secondary_container">#FFDCE7F2</color>
+    <color name="cp_surface">#FF101418</color>
+    <color name="cp_surface_container_low">#FF14191F</color>
+    <color name="cp_surface_container">#FF181D23</color>
+    <color name="cp_surface_container_high">#FF1E252D</color>
+    <color name="cp_surface_container_highest">#FF252D37</color>
+    <color name="cp_surface_variant">#FF222932</color>
+    <color name="cp_on_surface">#FFE3E8EE</color>
+    <color name="cp_on_surface_variant">#FFA2AEBA</color>
+    <color name="cp_outline">#FF3A4450</color>
+    <color name="cp_warning">#FFFFB76B</color>
+    <color name="cp_warning_container">#FF4D2900</color>
+    <color name="cp_error">#FFFFB4AB</color>
+    <color name="cp_error_container">#FF5C1717</color>
+    <color name="cp_on_error_container">#FFFFDAD6</color>
+</resources>

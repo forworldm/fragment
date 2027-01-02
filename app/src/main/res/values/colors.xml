@@ -1,10 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="cp_primary">#FF2B5B84</color>
+    <color name="cp_on_primary">#FFFFFFFF</color>
+    <color name="cp_primary_container">#FFD4E6F8</color>
+    <color name="cp_on_primary_container">#FF0A2A46</color>
+    <color name="cp_secondary">#FF4B6073</color>
+    <color name="cp_on_secondary">#FFFFFFFF</color>
+    <color name="cp_secondary_container">#FFDCE7F2</color>
+    <color name="cp_on_secondary_container">#FF132636</color>
+    <color name="cp_surface">#FFF7F9FC</color>
+    <color name="cp_surface_container_low">#FFF2F6FA</color>
+    <color name="cp_surface_container">#FFFFFFFF</color>
+    <color name="cp_surface_container_high">#FFEDF2F7</color>
+    <color name="cp_surface_container_highest">#FFE5ECF4</color>
+    <color name="cp_surface_variant">#FFEAF0F6</color>
+    <color name="cp_on_surface">#FF171C22</color>
+    <color name="cp_on_surface_variant">#FF55606C</color>
+    <color name="cp_outline">#FFCFD8E2</color>
+    <color name="cp_warning">#FFC26400</color>
+    <color name="cp_warning_container">#FFFFEBD6</color>
+    <color name="cp_error">#FFBA1A1A</color>
+    <color name="cp_error_container">#FFFFDAD6</color>
+    <color name="cp_on_error_container">#FF410002</color>
 </resources>

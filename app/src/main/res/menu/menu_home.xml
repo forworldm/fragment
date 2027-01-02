@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_categories"
+        android:icon="@drawable/ic_label"
+        android:title="@string/home_manage_categories"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_reorder"
+        android:icon="@drawable/ic_drag_handle"
+        android:title="@string/home_reorder"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_settings"
+        android:icon="@drawable/ic_settings"
+        android:title="@string/home_settings"
+        app:showAsAction="never" />
+</menu>
